@@ -3,6 +3,7 @@ import {
   categories,
   heroSlides,
   products,
+  siteContent,
 } from "./data.js";
 import { icon } from "./icons.js";
 import { state, ui } from "./state.js";
@@ -14,11 +15,11 @@ export function renderShell(routeName, content) {
     <div class="app-shell">
       <div class="app-bg app-bg--one"></div>
       <div class="app-bg app-bg--two"></div>
-      ${routeName === "home" ? "" : '<div class="promo-bar">Flash deals up to 70% off. Free shipping on orders over $50.</div>'}
       ${renderHeader(routeName)}
       <main class="page-content">${content}</main>
       ${renderFooter()}
       ${renderBottomNav(routeName)}
+      ${renderGlobalModal()}
     </div>
   `;
 }
@@ -29,6 +30,8 @@ export function renderHeader(routeName) {
   const cartCount = getCartCount();
   const wishlistCount = state.wishlist.length;
   const profileActive = routeName === "profile";
+  const notificationsHref = getNotificationsHref();
+  const notificationsActive = routeName === "seller-notifications" || routeName === "admin-notifications";
 
   return `
     <header class="site-header">
@@ -44,8 +47,6 @@ export function renderHeader(routeName) {
             "Products",
             routeName === "products" || routeName === "product",
           )}
-          ${renderNavLink("/about", "About", routeName === "about")}
-          ${renderNavLink("/contact", "Contact", routeName === "contact")}
           <details class="category-menu">
             <summary>
               <span>Categories</span>
@@ -60,6 +61,9 @@ export function renderHeader(routeName) {
                 .join("")}
             </div>
           </details>
+          ${renderNavLink("/about", "About", routeName === "about")}
+          ${renderNavLink("/contact", "Contact", routeName === "contact")}
+          
         </nav>
         <form class="header-search desktop-only" data-form="header-search">
           <label class="header-search__field">
@@ -86,6 +90,15 @@ export function renderHeader(routeName) {
           >
             ${icon("moon")}
           </button>
+          ${
+            state.user
+              ? `
+                <a href="${notificationsHref}" class="icon-button desktop-only ${notificationsActive ? "is-active" : ""}" aria-label="Notifications">
+                  ${icon("bell")}
+                </a>
+              `
+              : ""
+          }
           <a href="/wishlist" class="icon-button desktop-only ${routeName === "wishlist" ? "is-active" : ""}" aria-label="Wishlist">
             ${icon("heart")}
             ${wishlistCount > 0 ? `<span class="badge badge--danger">${wishlistCount > 99 ? "99+" : wishlistCount}</span>` : ""}
@@ -125,6 +138,7 @@ export function renderHeader(routeName) {
 
 export function renderFooter() {
   const currentYear = new Date().getFullYear();
+  const footer = siteContent.footer;
 
   return `
     <footer class="site-footer">
@@ -135,54 +149,49 @@ export function renderFooter() {
             <span class="brand-word">Swift<span>Buy</span></span>
           </a>
           <p class="footer-copy">
-            Shopping at the speed of life with curated discovery, fast checkout, and a polished mobile-first experience.
+            ${escapeHtml(footer.description)}
           </p>
           <div class="footer-points">
-            <p>${icon("mapPin", "icon inline-icon")} 123 Commerce Street, Suite 100, New York, NY 10001</p>
-            <p>${icon("phone", "icon inline-icon")} 1-800-SWIFTBUY</p>
-            <p>${icon("mail", "icon inline-icon")} support@swiftbuy.com</p>
+            ${footer.contactPoints
+              .map(
+                (item) =>
+                  `<p>${icon(item.icon, "icon inline-icon")} ${escapeHtml(item.text)}</p>`,
+              )
+              .join("")}
           </div>
         </div>
         <div>
           <h3>Quick links</h3>
           <ul class="footer-links">
-            <li><a href="/about">About us</a></li>
-            <li><a href="/contact">Contact</a></li>
-            <li><a href="/faq">FAQ</a></li>
-            <li><a href="/products">Shop all</a></li>
-            <li><a href="/order-history">Track orders</a></li>
+            ${footer.quickLinks
+              .map((item) => `<li><a href="${item.href}">${escapeHtml(item.label)}</a></li>`)
+              .join("")}
           </ul>
         </div>
         <div>
           <h3>Support</h3>
           <ul class="footer-links">
-            <li><a href="/faq">Shipping information</a></li>
-            <li><a href="/faq">Returns and exchanges</a></li>
-            <li><a href="/faq">Privacy policy</a></li>
-            <li><a href="/faq">Terms and conditions</a></li>
-            <li><a href="/profile">My account</a></li>
+            ${footer.supportLinks
+              .map((item) => `<li><a href="${item.href}">${escapeHtml(item.label)}</a></li>`)
+              .join("")}
           </ul>
         </div>
         <div>
           <h3>Stay in the loop</h3>
           <p class="footer-copy">
-            Get new drops, flash deals, and product picks straight to your inbox.
+            ${escapeHtml(siteContent.newsletter.description)}
           </p>
           ${renderNewsletterForm("footer")}
+          <div class ="space"> </div>
           <div class="social-strip">
-            <span>Twitter</span>
-            <span>Instagram</span>
-            <span>YouTube</span>
+            ${footer.socialLinks.map((item) => `<span>${escapeHtml(item)}</span>`).join("")}
           </div>
         </div>
       </div>
       <div class="container footer-bottom">
         <p>&copy; ${currentYear} SwiftBuy Inc. All rights reserved.</p>
         <div class="payment-strip">
-          <span>Visa</span>
-          <span>Mastercard</span>
-          <span>PayPal</span>
-          <span>Apple Pay</span>
+          ${footer.paymentMethods.map((item) => renderPaymentMethodChip(item)).join("")}
         </div>
       </div>
     </footer>
@@ -202,7 +211,6 @@ export function renderBottomNav(routeName) {
         "search",
         routeName === "products" || routeName === "product",
       )}
-      ${renderBottomNavLink("/cart", "Cart", "bag", routeName === "cart", cartCount)}
       ${renderBottomNavLink(
         "/wishlist",
         "Wishlist",
@@ -210,6 +218,7 @@ export function renderBottomNav(routeName) {
         routeName === "wishlist",
         wishlistCount,
       )}
+      ${renderBottomNavLink("/cart", "Cart", "bag", routeName === "cart", cartCount)}
       ${renderBottomNavLink(
         "/profile",
         "Profile",
@@ -244,6 +253,18 @@ export function renderBottomNavLink(
 
 export function renderNavLink(href, label, active) {
   return `<a href="${href}" class="nav-link ${active ? "is-active" : ""}">${label}</a>`;
+}
+
+function getNotificationsHref() {
+  if (state.user?.role === "admin") {
+    return "/admin-notifications";
+  }
+
+  if (state.user?.role === "seller" || state.user?.role === "reseller") {
+    return "/seller-notifications";
+  }
+
+  return "/order-history";
 }
 
 export function renderHeroCarousel() {
@@ -356,6 +377,7 @@ export function renderProductCard(product) {
       <div class="product-card__body">
         <p class="product-meta">${escapeHtml(product.category)} / ${escapeHtml(product.brand)}</p>
         <a href="/product/${product.id}" class="product-card__title">${escapeHtml(product.name)}</a>
+        <p class="product-card__description">${escapeHtml(product.description)}</p>
         <div class="rating-row">
           ${renderStars(product.rating)}
           <span>${product.reviewCount.toLocaleString()} reviews</span>
@@ -366,6 +388,14 @@ export function renderProductCard(product) {
         </div>
         <div class="product-card__actions">
           <a href="/product/${product.id}" class="button button--ghost">Details</a>
+          <button
+            type="button"
+            class="button button--success"
+            data-action="buy-now"
+            data-product-id="${product.id}"
+          >
+            Buy now
+          </button>
           <button
             type="button"
             class="button button--primary"
@@ -528,11 +558,9 @@ export function renderNewsletterPanel() {
   return `
     <div class="newsletter-panel">
       <div>
-        <p class="section-kicker">${icon("mail", "icon tiny-icon")} Newsletter</p>
-        <h2>Get early access to drops and deals</h2>
-        <p>
-          Sign up for weekly product edits, launch alerts, and thoughtful recommendations across the SwiftBuy catalog.
-        </p>
+        <p class="section-kicker">${icon("mail", "icon tiny-icon")} ${escapeHtml(siteContent.newsletter.kicker)}</p>
+        <h2>${escapeHtml(siteContent.newsletter.title)}</h2>
+        <p>${escapeHtml(siteContent.newsletter.description)}</p>
       </div>
       ${renderNewsletterForm("home")}
     </div>
@@ -546,14 +574,31 @@ export function renderInputField(
   required,
   type = "text",
   spanTwo = false,
+  options = {},
 ) {
+  const {
+    placeholder = "",
+    inputMode = "",
+    autoComplete = "",
+    maxLength = "",
+    pattern = "",
+    readOnly = false,
+  } = options;
+
   return `
     <label class="form-field ${spanTwo ? "form-field--wide" : ""}">
-      <span>${label}${required ? " *" : ""}</span>
+      <span>${label}</span>
       <input
+        name="${path}"
         type="${type}"
         value="${escapeHtml(value || "")}"
         ${required ? "required" : ""}
+        ${placeholder ? `placeholder="${escapeHtml(placeholder)}"` : ""}
+        ${inputMode ? `inputmode="${escapeHtml(inputMode)}"` : ""}
+        ${autoComplete ? `autocomplete="${escapeHtml(autoComplete)}"` : ""}
+        ${maxLength ? `maxlength="${Number(maxLength)}"` : ""}
+        ${pattern ? `pattern="${escapeHtml(pattern)}"` : ""}
+        ${readOnly ? "readonly" : ""}
         data-checkout-field="${path}"
       />
     </label>
@@ -597,4 +642,96 @@ export function renderSortControl(selectedValue) {
 
 export function getAvailableBrands() {
   return [...new Set(products.map((product) => product.brand))].sort();
+}
+
+function renderGlobalModal() {
+  if (!ui.modal) {
+    return "";
+  }
+
+  if (ui.modal.kind === "order") {
+    return `
+      <div class="modal-shell" role="dialog" aria-modal="true" aria-labelledby="global-modal-title">
+        <button type="button" class="modal-backdrop" data-action="close-modal" aria-label="Close dialog"></button>
+        <div class="modal-card">
+          <div class="modal-card__header">
+            <div>
+              <p class="section-kicker">Order details</p>
+              <h2 id="global-modal-title">${escapeHtml(ui.modal.title)}</h2>
+            </div>
+            <button type="button" class="icon-button" data-action="close-modal" aria-label="Close order details">
+              ${icon("x")}
+            </button>
+          </div>
+          <div class="modal-order-summary">
+            ${ui.modal.summary.map((item) => `<p>${escapeHtml(item)}</p>`).join("")}
+          </div>
+          <div class="modal-order-total">
+            <span>Total</span>
+            <strong>${escapeHtml(ui.modal.total)}</strong>
+          </div>
+          <p class="modal-card__note">${escapeHtml(ui.modal.note)}</p>
+          <div class="button-row">
+            <button type="button" class="button button--primary" data-action="close-modal">Close</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  if (ui.modal.kind === "confirm") {
+    return `
+      <div class="modal-shell" role="dialog" aria-modal="true" aria-labelledby="global-modal-title">
+        <button type="button" class="modal-backdrop" data-action="close-modal" aria-label="Close dialog"></button>
+        <div class="modal-card">
+          <div class="modal-card__header">
+            <div>
+              <p class="section-kicker">Confirmation</p>
+              <h2 id="global-modal-title">${escapeHtml(ui.modal.title || "Please confirm")}</h2>
+            </div>
+            <button type="button" class="icon-button" data-action="close-modal" aria-label="Close confirmation dialog">
+              ${icon("x")}
+            </button>
+          </div>
+          <p class="modal-card__note">${escapeHtml(ui.modal.message || "Are you sure you want to continue?")}</p>
+          <div class="button-row">
+            <button type="button" class="button button--ghost" data-action="close-modal">${escapeHtml(ui.modal.cancelLabel || "Cancel")}</button>
+            <button type="button" class="button button--primary" data-action="confirm-modal">${escapeHtml(ui.modal.confirmLabel || "Confirm")}</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  return "";
+}
+
+function renderPaymentMethodChip(label) {
+  const normalized = String(label || "").trim().toLowerCase();
+
+  if (normalized === "visa") {
+    return '<span class="payment-chip payment-chip--visa"><strong>VISA</strong></span>';
+  }
+
+  if (normalized === "mastercard") {
+    return '<span class="payment-chip payment-chip--mastercard"><strong>Mastercard</strong></span>';
+  }
+
+  if (normalized === "apple pay") {
+    return `<span class="payment-chip payment-chip--apple">${icon("zap", "icon tiny-icon")} <strong>Apple Pay</strong></span>`;
+  }
+
+  if (normalized === "paypal") {
+    return `<span class="payment-chip payment-chip--paypal">${icon("mail", "icon tiny-icon")} <strong>PayPal</strong></span>`;
+  }
+
+  if (normalized.includes("momo") || normalized.includes("mobile money")) {
+    return `<span class="payment-chip payment-chip--momo">${icon("phone", "icon tiny-icon")} <strong>${escapeHtml(label)}</strong></span>`;
+  }
+
+  if (normalized.includes("cash")) {
+    return `<span class="payment-chip payment-chip--cash">${icon("creditCard", "icon tiny-icon")} <strong>${escapeHtml(label)}</strong></span>`;
+  }
+
+  return `<span class="payment-chip">${icon("creditCard", "icon tiny-icon")} <strong>${escapeHtml(label)}</strong></span>`;
 }

@@ -1,15 +1,34 @@
-import { categories, contactCards, faqItems } from "../data.js";
+import {
+  aboutContent,
+  categories,
+  contactCards,
+  contactPageContent,
+  faqItems,
+  faqPageContent,
+  orderConfirmationContent,
+  sellerContent,
+} from "../data.js";
 import { icon } from "../icons.js";
+import { getStoredOrderPaymentSummary } from "../payments.js";
 import { state, ui } from "../state.js";
 import { escapeHtml, money } from "../utils.js";
 
+function getAuthFlowHref(path) {
+  const params = new URLSearchParams(window.location.search);
+  const next = params.get("next");
+
+  if (!next || !next.startsWith("/") || next.startsWith("//")) {
+    return path;
+  }
+
+  const nextParams = new URLSearchParams();
+  nextParams.set("next", next);
+  return `${path}?${nextParams.toString()}`;
+}
+
 export function renderLoginPage() {
   if (state.user) {
-    return renderAlreadySignedIn(
-      "You are already signed in.",
-      "/profile",
-      "Go to account",
-    );
+    return renderAlreadySignedIn("You are already signed in.", "/profile", "Go to account");
   }
 
   return `
@@ -29,13 +48,16 @@ export function renderLoginPage() {
             <label class="form-field">
               <span>Password</span>
               <div class="password-field">
-                <input id="login-password" type="password" name="password" required placeholder="Enter password" />
+                <input id="login-password" type="password" name="password" minlength="8" required placeholder="Enter password" />
                 <button type="button" class="ghost-button" data-action="toggle-password" data-target="login-password">Show</button>
               </div>
             </label>
+            <div class="auth-meta">
+              <a href="${getAuthFlowHref("/forgot-password")}">Forgot password?</a>
+            </div>
             <button type="submit" class="button button--primary button--full">Sign in</button>
           </form>
-          <p class="auth-switch">New to SwiftBuy? <a href="/register">Create an account</a></p>
+          <p class="auth-switch">New to SwiftBuy? <a href="${getAuthFlowHref("/register")}">Create an account</a></p>
         </div>
       </div>
     </section>
@@ -44,11 +66,7 @@ export function renderLoginPage() {
 
 export function renderRegisterPage() {
   if (state.user) {
-    return renderAlreadySignedIn(
-      "You already have an active session.",
-      "/profile",
-      "Go to account",
-    );
+    return renderAlreadySignedIn("You already have an active session.", "/profile", "Go to account");
   }
 
   return `
@@ -62,7 +80,7 @@ export function renderRegisterPage() {
           <form data-form="register" class="form-stack">
             <label class="form-field">
               <span>Full name</span>
-              <input type="text" name="name" required placeholder="John Doe" />
+              <input type="text" name="name" minlength="2" required placeholder="John Doe" />
             </label>
             <label class="form-field">
               <span>Email</span>
@@ -71,17 +89,122 @@ export function renderRegisterPage() {
             <label class="form-field">
               <span>Password</span>
               <div class="password-field">
-                <input id="register-password" type="password" name="password" required placeholder="Create password" />
+                <input id="register-password" type="password" name="password" minlength="8" required placeholder="Create password" />
                 <button type="button" class="ghost-button" data-action="toggle-password" data-target="register-password">Show</button>
               </div>
             </label>
             <label class="form-field">
               <span>Confirm password</span>
-              <input type="password" name="confirmPassword" required placeholder="Confirm password" />
+              <input type="password" name="confirmPassword" minlength="8" required placeholder="Confirm password" />
             </label>
             <button type="submit" class="button button--primary button--full">Create account</button>
           </form>
-          <p class="auth-switch">Already have an account? <a href="/login">Sign in</a></p>
+          <p class="auth-switch">Already have an account? <a href="${getAuthFlowHref("/login")}">Sign in</a></p>
+        </div>
+      </div>
+    </section>
+  `;
+}
+
+export function renderForgotPasswordPage() {
+  const email = ui.passwordReset.email || state.user?.email || "";
+
+  return `
+    <section class="container section section--bottom">
+      <div class="panel-card panel-card--narrow">
+        <div class="panel-card__header">
+          ${icon("shield")}
+          <div>
+            <h2>Reset your password</h2>
+            <p>Enter the email linked to your account and we will send a secure reset link.</p>
+          </div>
+        </div>
+        <form data-form="forgot-password-request" class="form-stack">
+          <label class="form-field">
+            <span>Email address</span>
+            <input type="email" name="email" value="${escapeHtml(email)}" required placeholder="you@example.com" />
+          </label>
+          <div class="button-row">
+            <button type="submit" class="button button--primary">Send reset link</button>
+            <a href="${getAuthFlowHref("/login")}" class="button button--ghost">Back to sign in</a>
+          </div>
+        </form>
+      </div>
+    </section>
+  `;
+}
+
+export function renderForgotPasswordVerifyPage() {
+  const email = ui.passwordReset.email || "";
+
+  return `
+    <section class="container section section--bottom">
+      <div class="panel-card panel-card--narrow">
+        <div class="panel-card__header">
+          ${icon("mail")}
+          <div>
+            <h2>Check your inbox</h2>
+            <p>Open the password reset email and click the secure link to continue.</p>
+          </div>
+        </div>
+        <div class="form-stack">
+          <p class="shipping-note">
+            ${email ? `Reset link sent to <strong>${escapeHtml(email)}</strong>.` : "Use the same device and browser when opening the email link."}
+          </p>
+          <div class="button-row">
+            <button type="button" class="button button--primary" data-action="resend-password-reset-email">Resend reset link</button>
+            <a href="${getAuthFlowHref("/login")}" class="button button--ghost">Back to sign in</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  `;
+}
+
+export function renderResetPasswordPage() {
+  return `
+    <section class="container section section--bottom">
+      <div class="panel-card panel-card--narrow">
+        <div class="panel-card__header">
+          ${icon("rotate")}
+          <div>
+            <h2>Create new password</h2>
+            <p>Use at least 8 characters including letters and numbers. This page works only from your email reset link.</p>
+          </div>
+        </div>
+        <form data-form="reset-password" class="form-stack">
+          <label class="form-field">
+            <span>New password</span>
+            <div class="password-field">
+              <input id="reset-password" type="password" name="password" minlength="8" required placeholder="Create a new password" />
+              <button type="button" class="ghost-button" data-action="toggle-password" data-target="reset-password">Show</button>
+            </div>
+          </label>
+          <label class="form-field">
+            <span>Confirm password</span>
+            <div class="password-field">
+              <input id="reset-confirm-password" type="password" name="confirmPassword" minlength="8" required placeholder="Confirm password" />
+              <button type="button" class="ghost-button" data-action="toggle-password" data-target="reset-confirm-password">Show</button>
+            </div>
+          </label>
+          <button type="submit" class="button button--primary">Update password</button>
+        </form>
+      </div>
+    </section>
+  `;
+}
+
+export function renderResetPasswordSuccessPage() {
+  return `
+    <section class="container section section--bottom">
+      <div class="confirmation-card">
+        <div class="confirmation-icon">${icon("check")}</div>
+        <p class="section-kicker">Password updated</p>
+        <h1>You are ready to sign back in</h1>
+        <p>Your password has been updated successfully.</p>
+        <div class="button-row">
+          <a href="${getAuthFlowHref("/login")}" class="button button--primary">Return to sign in</a>
+          <button type="button" class="button button--ghost" data-action="restart-password-reset">Start another reset</button>
         </div>
       </div>
     </section>
@@ -93,154 +216,121 @@ export function renderProfilePage() {
     name: "SwiftBuy Member",
     username: "swiftbuy.member",
     email: "member@swiftbuy.demo",
-    phone: "Phone not added yet",
+    phone: "",
   };
   const username = getProfileUsername(profileUser);
   const phone = profileUser.phone || "Phone not added yet";
   const initials = getProfileInitials(profileUser.name || profileUser.email || "SB");
-  const pendingOrders = state.orders.filter(
-    (order) => order.status !== "Delivered" && order.status !== "Cancelled",
-  ).length;
-  const deliveredOrders = state.orders.filter(
-    (order) => order.status === "Delivered",
-  ).length;
-  const cancelledOrders = state.orders.filter(
-    (order) => order.status === "Cancelled",
-  ).length;
+  const roleLabel =
+    profileUser.role === "seller" || profileUser.role === "reseller"
+      ? "Reseller account"
+      : "Buyer account";
+
   const sellerProfile =
     state.user && state.seller.ownerEmail === state.user.email
       ? state.seller
       : { ownerEmail: "", products: [], ordersReceived: 0, earnings: 0 };
-  const hasSellerProfile = sellerProfile.products.length > 0;
 
-  const buyerTiles = [
-    {
-      href: "/order-history",
-      iconName: "package",
-      title: "My Orders",
-      meta: `${state.orders.length} tracked`,
-      description: "Review deliveries, updates, and previous purchases.",
-    },
-    {
-      href: "/wishlist",
-      iconName: "heart",
-      title: "Wishlist",
-      meta: `${state.wishlist.length} saved`,
-      description: "Keep favorite products close and move them into the cart fast.",
-    },
-    {
-      action: "show-toast",
-      message: "Your product reviews will appear here after your next rating.",
-      iconName: "star",
-      title: "Reviews",
-      meta: "Feedback hub",
-      description: "See your ratings, comments, and review history in one place.",
-    },
-    {
-      action: "show-toast",
-      message: "Recently viewed products will appear here soon.",
-      iconName: "clock",
-      title: "Recently Viewed",
-      meta: "Pick up where you left off",
-      description: "Jump back into products you explored across the catalog.",
-    },
-  ];
-
-  const sellerTiles = [
-    {
-      action: "show-toast",
-      message: "Your product management tools will expand here next.",
-      iconName: "bag",
-      title: "My Products",
-      meta: `${sellerProfile.products.length} listed`,
-      description: "Review what is live now and what still needs attention.",
-    },
-    {
-      action: "show-toast",
-      message: "Orders received will appear here as soon as customers start buying.",
-      iconName: "truck",
-      title: "Orders Received",
-      meta: `${sellerProfile.ordersReceived} received`,
-      description: "Track incoming orders and fulfillment progress from one place.",
-    },
-    {
-      action: "show-toast",
-      message: "Earnings reporting will appear here once you make your first sale.",
-      iconName: "creditCard",
-      title: "Earnings",
-      meta: money(sellerProfile.earnings),
-      description: "Follow your revenue, payouts, and overall store performance.",
-    },
-    {
-      href: "/add-product",
-      iconName: "plus",
-      title: "Manage Store",
-      meta: "Add another listing",
-      description: "Keep growing your catalog with fresh products and inventory updates.",
-    },
-  ];
+  const showSellerWorkspace =
+    profileUser.role === "seller" ||
+    profileUser.role === "reseller" ||
+    sellerProfile.products.length > 0;
 
   return `
-    <section class="container section section--tight section--bottom">
+    <section class="container section section--bottom">
       <div class="profile-shell">
-        <div class="profile-card profile-card--identity">
+        <section class="profile-card profile-card--identity">
           <div class="profile-identity">
-            <div class="profile-avatar" aria-hidden="true">${escapeHtml(initials)}</div>
+            <span class="profile-avatar">${escapeHtml(initials)}</span>
             <div class="profile-identity__copy">
-              <p class="section-kicker">My account</p>
-              <h1>${escapeHtml(profileUser.name)}</h1>
+              <h1>${escapeHtml(profileUser.name || "SwiftBuy Member")}</h1>
               <p class="profile-identity__username">@${escapeHtml(username)}</p>
-              <div class="profile-contact-list">
-                <span>${escapeHtml(profileUser.email)}</span>
-                <span>${escapeHtml(phone)}</span>
-              </div>
+              <span class="profile-tag">${escapeHtml(roleLabel)}</span>
             </div>
           </div>
-          <button
-            type="button"
-            class="button button--ghost"
-            data-action="show-toast"
-            data-message="${escapeHtml(state.user ? "Profile editing is coming soon." : "Sign in to personalize this profile.")}"
-          >
-            Edit Profile
-          </button>
-        </div>
-
-        <section class="profile-section">
-          <div class="profile-section__head">
-            <div>
-              <h2>Buyer essentials</h2>
-              <p>The shopping tools every SwiftBuy customer sees by default.</p>
-            </div>
-          </div>
-          <div class="profile-tile-grid">
-            ${buyerTiles.map((tile) => renderProfileTile(tile)).join("")}
+          <div class="profile-contact-list">
+            <p>${icon("mail", "icon tiny-icon")} ${escapeHtml(profileUser.email || "Email not set")}</p>
+            <p>${icon("phone", "icon tiny-icon")} ${escapeHtml(phone)}</p>
           </div>
         </section>
 
+        <section class="profile-card profile-card--edit">
+          <div class="profile-section__head">
+            <div>
+              <h2>Account details</h2>
+              <p>Update your personal information used in checkout and account pages.</p>
+            </div>
+          </div>
+          <form data-form="account-profile" class="form-grid">
+            <label class="form-field">
+              <span>Full name</span>
+              <input type="text" name="name" value="${escapeHtml(profileUser.name || "")}" minlength="2" required />
+            </label>
+            <label class="form-field">
+              <span>Username</span>
+              <input type="text" name="username" value="${escapeHtml(username)}" minlength="2" required />
+            </label>
+            <label class="form-field">
+              <span>Email</span>
+              <input type="email" name="email" value="${escapeHtml(profileUser.email || "")}" required />
+            </label>
+            <label class="form-field">
+              <span>Phone</span>
+              <input type="tel" name="phone" value="${escapeHtml(profileUser.phone || "")}" placeholder="+233 24 000 0000" />
+            </label>
+            <div class="button-row">
+              <button type="submit" class="button button--primary">Save profile</button>
+            </div>
+          </form>
+        </section>
+
         ${
-          hasSellerProfile
+          showSellerWorkspace
             ? `
               <section class="profile-section">
                 <div class="profile-section__head">
                   <div>
-                    <h2>Seller dashboard</h2>
-                    <p>Your seller tools appear here after your first listing goes live.</p>
+                    <h2>Reseller dashboard</h2>
+                    <p>Manage goods, orders, analytics, notifications, and settings from one place.</p>
                   </div>
                 </div>
-                <div class="profile-tile-grid">
-                  ${sellerTiles.map((tile) => renderProfileTile(tile)).join("")}
+                <div class="profile-tile-grid profile-tile-grid--three">
+                  ${renderProfileTile({
+                    href: "/seller-dashboard",
+                    iconName: "grid",
+                    title: "Reseller Dashboard",
+                    meta: "Overview",
+                    description: "Open reseller insights and shortcuts.",
+                  })}
+                  ${renderProfileTile({
+                    href: "/seller-products",
+                    iconName: "package",
+                    title: "Manage Goods",
+                    meta: `${sellerProfile.products.length} listed`,
+                    description: "Add, upload, edit, and delete products.",
+                  })}
+                  ${renderProfileTile({
+                    href: "/add-product",
+                    iconName: "plus",
+                    title: "Upload Goods",
+                    meta: "New listing",
+                    description: "Create another product with image upload.",
+                  })}
+                </div>
+                <div class="button-row">
+                  <a href="/seller-dashboard" class="button button--primary">Open Reseller Dashboard</a>
                 </div>
               </section>
             `
             : `
               <section class="profile-sell-card">
                 <div>
-                  <p class="section-kicker">Start selling</p>
+                  <p class="section-kicker">Start reselling</p>
                   <h2>List your product and earn money</h2>
-                  <p>Publish your first listing to unlock products, seller orders, and earnings inside your profile.</p>
+                  <p>Publish your first listing to unlock reseller tools in your profile.</p>
                 </div>
                 <div class="profile-sell-card__actions">
+                  <a href="/seller-dashboard" class="button button--ghost">Reseller Dashboard</a>
                   <a href="/add-product" class="button button--light">Sell a Product</a>
                   <span>Create product / Upload images / Publish</span>
                 </div>
@@ -248,117 +338,15 @@ export function renderProfilePage() {
             `
         }
 
-        <section class="profile-section">
+        <section class="profile-card profile-card--danger">
           <div class="profile-section__head">
             <div>
-              <h2>Orders shortcut</h2>
-              <p>Quick status snapshots so you can scan your recent activity fast.</p>
+              <h2>Sign out</h2>
+              <p>End your current session and return to the login screen.</p>
             </div>
           </div>
-          <div class="profile-status-grid">
-            <article class="profile-status-card">
-              <span class="profile-status-card__icon">${icon("clock")}</span>
-              <strong>${pendingOrders}</strong>
-              <span>Pending Orders</span>
-            </article>
-            <article class="profile-status-card">
-              <span class="profile-status-card__icon">${icon("check")}</span>
-              <strong>${deliveredOrders}</strong>
-              <span>Delivered</span>
-            </article>
-            <article class="profile-status-card">
-              <span class="profile-status-card__icon">${icon("x")}</span>
-              <strong>${cancelledOrders}</strong>
-              <span>Cancelled</span>
-            </article>
-          </div>
-        </section>
-
-        <section class="profile-section">
-          <div class="profile-section__head">
-            <div>
-              <h2>Account tools</h2>
-              <p>Manage the details that support checkout, notifications, and your everyday account setup.</p>
-            </div>
-          </div>
-          <div class="profile-tile-grid profile-tile-grid--three">
-            ${renderProfileTile({
-              action: "show-toast",
-              message: "Address management is coming soon.",
-              iconName: "mapPin",
-              title: "Addresses",
-              meta: "Saved locations",
-              description: "Add delivery addresses and choose where orders should arrive.",
-            })}
-            ${renderProfileTile({
-              action: "show-toast",
-              message: "Payment method management is coming soon.",
-              iconName: "creditCard",
-              title: "Payment Methods",
-              meta: "Cards and mobile money",
-              description: "Manage the ways you pay across checkout and repeat purchases.",
-            })}
-            ${renderProfileTile({
-              action: "show-toast",
-              message: "Settings will be expanded soon.",
-              iconName: "user",
-              title: "Settings",
-              meta: "Account and notifications",
-              description: "Update preferences, privacy controls, and password-related settings.",
-            })}
-          </div>
-        </section>
-
-        <section class="profile-section">
-          <div class="profile-section__head">
-            <div>
-              <h2>Security</h2>
-              <p>Extra account protection and visibility into where your account has been used.</p>
-            </div>
-          </div>
-          <div class="profile-tile-grid profile-tile-grid--two">
-            ${renderProfileTile({
-              action: "show-toast",
-              message: "Two-factor authentication setup is coming soon.",
-              iconName: "shield",
-              title: "Two-Factor Authentication",
-              meta: "Extra protection",
-              description: "Add another layer of security before anyone can sign in.",
-            })}
-            ${renderProfileTile({
-              action: "show-toast",
-              message: "Login activity details are coming soon.",
-              iconName: "clock",
-              title: "Login Activity",
-              meta: "Recent sessions",
-              description: "Review recent account access and spot anything unusual quickly.",
-            })}
-          </div>
-        </section>
-
-        <section class="profile-section">
-          <div class="profile-section__head">
-            <div>
-              <h2>Support</h2>
-              <p>Get help fast or sign out when you are finished.</p>
-            </div>
-          </div>
-          <div class="profile-tile-grid profile-tile-grid--two">
-            ${renderProfileTile({
-              href: "/faq",
-              iconName: "mail",
-              title: "Help Center",
-              meta: "FAQs and support",
-              description: "Find answers to delivery, returns, payments, and account questions.",
-            })}
-            ${renderProfileTile({
-              action: "logout",
-              iconName: "x",
-              title: "Logout",
-              meta: "End this session",
-              description: "Sign out of SwiftBuy on this device when you are done.",
-              tone: "danger",
-            })}
+          <div class="button-row">
+            <button type="button" class="button button--danger" data-action="logout">Sign out from SwiftBuy</button>
           </div>
         </section>
       </div>
@@ -370,18 +358,16 @@ export function renderAddProductPage() {
   return `
     <section class="container section section--bottom">
       <div class="page-hero">
-        <p class="section-kicker">Seller tools</p>
+        <p class="section-kicker">Reseller tools</p>
         <h1>Add a product</h1>
-        <p>
-          Create a clean product listing with the details shoppers need most. This demo page is ready for a backend when you are.
-        </p>
+        <p>Create a clean listing and upload product photos from local storage or a phone gallery.</p>
       </div>
       <div class="listing-layout">
         <div class="panel-card listing-card">
           <div class="panel-card__header">
             <div>
               <h2>Product details</h2>
-              <p>Keep the title clear, add a strong image, and use a short description that highlights the value fast.</p>
+              <p>Complete all details and upload a clear product image before publishing.</p>
             </div>
             <div class="listing-badge">
               ${icon("package")}
@@ -406,10 +392,7 @@ export function renderAddProductPage() {
               <select name="category" required>
                 <option value="">Select a category</option>
                 ${categories
-                  .map(
-                    (category) =>
-                      `<option value="${escapeHtml(category.name)}">${escapeHtml(category.name)}</option>`,
-                  )
+                  .map((category) => `<option value="${escapeHtml(category.name)}">${escapeHtml(category.name)}</option>`)
                   .join("")}
               </select>
             </label>
@@ -418,10 +401,15 @@ export function renderAddProductPage() {
               <input type="text" name="brand" required placeholder="SwiftAudio" />
             </label>
             <label class="form-field">
+              <span>Stock</span>
+              <input type="number" name="stock" min="0" step="1" required placeholder="12" />
+            </label>
+            <label class="form-field">
               <span>Inventory status</span>
               <select name="inventoryStatus">
                 <option value="In stock">In stock</option>
                 <option value="Low stock">Low stock</option>
+                <option value="Out of stock">Out of stock</option>
                 <option value="Pre-order">Pre-order</option>
               </select>
             </label>
@@ -429,57 +417,76 @@ export function renderAddProductPage() {
               <span>Image URL</span>
               <input type="url" name="imageUrl" placeholder="https://images.unsplash.com/..." />
             </label>
+            <label class="form-field">
+              <span>Secondary image URL</span>
+              <input type="url" name="secondaryImageUrl" placeholder="https://images.unsplash.com/..." />
+            </label>
+            <label class="form-field form-field--wide">
+              <span>Secondary image preview (hover image)</span>
+              <div class="listing-upload-preview-shell">
+                <img class="listing-upload-preview" data-secondary-url-preview hidden alt="Secondary product preview" />
+                <div class="listing-upload-placeholder">
+                  <span class="listing-upload-placeholder__icon">${icon("package")}</span>
+                  <strong>Hover image preview</strong>
+                  <p>This image appears when users hover the product card.</p>
+                </div>
+              </div>
+              <small class="listing-upload-help">Paste a secondary image URL to preview the hover image.</small>
+            </label>
+            <label class="form-field form-field--wide">
+              <span>Upload secondary image from phone or computer</span>
+              <div class="listing-upload-shell">
+                <div class="listing-upload-picker">
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    data-product-image-picker="secondary"
+                  />
+                </div>
+                <input type="hidden" name="uploadedSecondaryImageDataUrl" value="" />
+              </div>
+              <small class="listing-upload-help">Use this for the hover image shown on product cards.</small>
+            </label>
+            <label class="form-field form-field--wide">
+              <span>Upload image from phone or computer</span>
+              <div class="listing-upload-shell">
+                <div class="listing-upload-picker">
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    data-product-image-picker="primary"
+                  />
+                </div>
+                <input type="hidden" name="uploadedImageDataUrl" value="" />
+                <div class="listing-upload-preview-shell">
+                  <img class="listing-upload-preview" data-upload-preview hidden alt="Uploaded product preview" />
+                  <div class="listing-upload-placeholder">
+                    <span class="listing-upload-placeholder__icon">${icon("package")}</span>
+                    <strong>Preview before publishing</strong>
+                    <p>Your selected image will appear here before the product is uploaded.</p>
+                  </div>
+                </div>
+              </div>
+              <small class="listing-upload-help">Select an image from local storage or phone gallery. Max size 10.0 MB.</small>
+            </label>
             <label class="form-field form-field--wide">
               <span>Short description</span>
               <textarea
                 name="description"
                 rows="6"
+                minlength="20"
                 required
-                placeholder="Describe the fit, features, materials, and the reason customers will want this item."
+                placeholder="Describe features, fit, and why customers should buy this product."
               ></textarea>
             </label>
             <div class="button-row">
               <button type="submit" class="button button--primary">Publish product</button>
-              <a href="/products" class="button button--ghost">Browse catalog</a>
+              <a href="/seller-products" class="button button--ghost">Manage goods</a>
             </div>
           </form>
         </div>
-        <aside class="listing-sidebar">
-          <div class="promo-panel promo-panel--solid listing-panel">
-            <span class="promo-chip">Pro tip</span>
-            <h2>Lead with the strongest value</h2>
-            <p>
-              Product titles that name the item, brand, and standout feature usually scan best in fast storefront layouts.
-            </p>
-          </div>
-          <div class="panel-card listing-panel">
-            <div class="panel-card__header">
-              ${icon("sparkles")}
-              <div>
-                <h2>Before you publish</h2>
-                <p>Use this quick checklist to keep the page polished.</p>
-              </div>
-            </div>
-            <div class="listing-checklist">
-              <div class="listing-checklist__item">
-                ${icon("check", "icon tiny-icon")}
-                <span>Use a product name that is short and specific.</span>
-              </div>
-              <div class="listing-checklist__item">
-                ${icon("check", "icon tiny-icon")}
-                <span>Set a price that matches the brand positioning.</span>
-              </div>
-              <div class="listing-checklist__item">
-                ${icon("check", "icon tiny-icon")}
-                <span>Add an image that feels crisp and centered.</span>
-              </div>
-              <div class="listing-checklist__item">
-                ${icon("check", "icon tiny-icon")}
-                <span>Write a description that answers the first buyer questions.</span>
-              </div>
-            </div>
-          </div>
-        </aside>
       </div>
     </section>
   `;
@@ -489,36 +496,19 @@ export function renderAboutPage() {
   return `
     <section class="container section section--tight">
       <div class="page-hero page-hero--center">
-        <p class="section-kicker">About SwiftBuy</p>
-        <h1>Built for modern shopping routines</h1>
-        <p>
-          SwiftBuy rethinks online retail with a fast interface, curated discovery, and a premium look that still feels practical on any screen.
-        </p>
+        <p class="section-kicker">${escapeHtml(aboutContent.hero?.kicker || "About")}</p>
+        <h1>${escapeHtml(aboutContent.hero?.title || "About SwiftBuy")}</h1>
+        <p>${escapeHtml(aboutContent.hero?.description || "We connect shoppers with trusted sellers and reliable checkout.")}</p>
       </div>
       <div class="story-grid">
         <div class="story-copy">
-          <h2 class="section-title">Our story</h2>
-          <p class="lead-copy">
-            We started with a simple idea: online shopping should feel more focused, less noisy, and faster to move through from inspiration to checkout.
-          </p>
-          <p>
-            Today the storefront brings together trusted brands, thoughtful filters, and persistent cart and wishlist tools that make repeat browsing easier.
-          </p>
+          <h2 class="section-title">${escapeHtml(aboutContent.story?.title || "Our story")}</h2>
+          <p class="lead-copy">${escapeHtml(aboutContent.story?.lead || "Built for fast and reliable shopping experiences.")}</p>
+          <p>${escapeHtml(aboutContent.story?.body || "SwiftBuy helps teams launch and review modern marketplace interfaces quickly.")}</p>
         </div>
         <div class="story-media">
-          <img src="https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?w=1200&h=900&fit=crop" alt="SwiftBuy team" />
+          <img src="${aboutContent.story?.image || ""}" alt="SwiftBuy team" />
         </div>
-      </div>
-      <div class="stat-grid">
-        <article class="stat-card"><strong>10M+</strong><span>Products browsed monthly</span></article>
-        <article class="stat-card"><strong>5M+</strong><span>Customers served globally</span></article>
-        <article class="stat-card"><strong>99%</strong><span>Customer satisfaction score</span></article>
-        <article class="stat-card"><strong>24/7</strong><span>Support coverage</span></article>
-      </div>
-      <div class="promo-panel promo-panel--solid">
-        <h2>Join the team</h2>
-        <p>We are always looking for thoughtful builders, designers, and operators to shape the next version of SwiftBuy.</p>
-        <a href="/contact" class="button button--light">Get in touch</a>
       </div>
     </section>
   `;
@@ -528,19 +518,19 @@ export function renderContactPage() {
   return `
     <section class="container section section--tight">
       <div class="page-hero page-hero--center">
-        <p class="section-kicker">Contact</p>
-        <h1>We would love to hear from you</h1>
-        <p>Reach out for product questions, partnerships, support, or feedback about the storefront experience.</p>
+        <p class="section-kicker">${escapeHtml(contactPageContent.hero?.kicker || "Contact")}</p>
+        <h1>${escapeHtml(contactPageContent.hero?.title || "We are here to help")}</h1>
+        <p>${escapeHtml(contactPageContent.hero?.description || "Send us your questions and our team will get back to you.")}</p>
       </div>
       <div class="contact-grid">
-        ${contactCards
+        ${(contactCards || [])
           .map(
             (card) => `
               <article class="info-card">
-                ${icon(card.icon)}
-                <h2>${card.title}</h2>
-                <strong>${escapeHtml(card.info)}</strong>
-                <p>${escapeHtml(card.detail)}</p>
+                ${icon(card.icon || "mail")}
+                <h2>${escapeHtml(card.title || "Contact")}</h2>
+                <strong>${escapeHtml(card.info || "")}</strong>
+                <p>${escapeHtml(card.detail || "")}</p>
               </article>
             `,
           )
@@ -550,14 +540,14 @@ export function renderContactPage() {
         <div class="panel-card__header">
           ${icon("send")}
           <div>
-            <h2>Send a message</h2>
-            <p>We will get back to you as soon as we can.</p>
+            <h2>${escapeHtml(contactPageContent.form?.title || "Send a message")}</h2>
+            <p>${escapeHtml(contactPageContent.form?.description || "Our support team usually replies within one business day.")}</p>
           </div>
         </div>
         <form data-form="contact" class="form-grid">
           <label class="form-field">
             <span>Name</span>
-            <input type="text" name="name" required />
+            <input type="text" name="name" minlength="2" required />
           </label>
           <label class="form-field">
             <span>Email</span>
@@ -565,13 +555,13 @@ export function renderContactPage() {
           </label>
           <label class="form-field form-field--wide">
             <span>Subject</span>
-            <input type="text" name="subject" required />
+            <input type="text" name="subject" minlength="3" required />
           </label>
           <label class="form-field form-field--wide">
             <span>Message</span>
-            <textarea name="message" rows="6" required></textarea>
+            <textarea name="message" rows="6" minlength="10" required></textarea>
           </label>
-          <button type="submit" class="button button--primary button--full">Send message</button>
+          <button type="submit" class="button button--primary button--full">${escapeHtml(contactPageContent.form?.submitLabel || "Send message")}</button>
         </form>
       </div>
     </section>
@@ -582,29 +572,24 @@ export function renderFaqPage() {
   return `
     <section class="container section section--tight">
       <div class="page-hero page-hero--center">
-        <p class="section-kicker">FAQ</p>
-        <h1>Frequently asked questions</h1>
-        <p>Answers to common questions about checkout, delivery, returns, and managing your account.</p>
+        <p class="section-kicker">${escapeHtml(faqPageContent.hero?.kicker || "FAQ")}</p>
+        <h1>${escapeHtml(faqPageContent.hero?.title || "Frequently asked questions")}</h1>
+        <p>${escapeHtml(faqPageContent.hero?.description || "Find quick answers to common shipping, payment, and account questions.")}</p>
       </div>
       <div class="faq-list">
-        ${faqItems
+        ${(faqItems || [])
           .map(
             (faq) => `
               <details class="faq-item">
                 <summary>
-                  <span>${escapeHtml(faq.question)}</span>
+                  <span>${escapeHtml(faq.question || "Question")}</span>
                   ${icon("chevronDown", "icon tiny-icon")}
                 </summary>
-                <p>${escapeHtml(faq.answer)}</p>
+                <p>${escapeHtml(faq.answer || "")}</p>
               </details>
             `,
           )
           .join("")}
-      </div>
-      <div class="promo-panel promo-panel--subtle">
-        <h2>Still need help?</h2>
-        <p>Our support team can help with shipping questions, checkout problems, or account help.</p>
-        <a href="/contact" class="button button--primary">Contact support</a>
       </div>
     </section>
   `;
@@ -612,22 +597,69 @@ export function renderFaqPage() {
 
 export function renderOrderConfirmationPage() {
   const order = state.orders.find((item) => item.id === ui.lastOrderId) || state.orders[0];
+  const orderItems = order?.items?.length ? order.items : [];
+  const itemCount = order?.itemsCount || orderItems.length || 0;
 
   return `
     <section class="container section section--bottom">
       <div class="confirmation-card">
         <div class="confirmation-icon">${icon("check")}</div>
-        <p class="section-kicker">Order confirmed</p>
-        <h1>Thank you for your purchase</h1>
-        <p>Order #${order ? order.id : "000000"} has been placed successfully.</p>
-        <div class="confirmation-steps">
-          <div><strong>1</strong><span>Confirmation email on the way</span></div>
-          <div><strong>2</strong><span>Our team is preparing your items</span></div>
-          <div><strong>3</strong><span>Tracking updates will appear in order history</span></div>
-        </div>
+        <p class="section-kicker">${escapeHtml(orderConfirmationContent.kicker || "Order confirmed")}</p>
+        <h1>${escapeHtml(orderConfirmationContent.title || "Thank you for your purchase")}</h1>
+        <p>Order #${order ? order.id : "000000"} ${escapeHtml(orderConfirmationContent.description || "has been placed successfully.")}</p>
+        ${
+          order
+            ? `
+              <div class="payment-confirmation-card">
+                <div>
+                  <span>Payment</span>
+                  <strong>${escapeHtml(getStoredOrderPaymentSummary(order))}</strong>
+                </div>
+                <div>
+                  <span>Reference</span>
+                  <strong>${escapeHtml(order.payment?.id || "Pending")}</strong>
+                </div>
+                <div>
+                  <span>Total charged</span>
+                  <strong>${money(order.total || 0)}</strong>
+                </div>
+              </div>
+            `
+            : ""
+        }
+        ${
+          order
+            ? `
+              <div class="confirmation-order-summary">
+                <div class="summary-lines">
+                  <div><span>Order ID</span><strong>#${escapeHtml(order.id)}</strong></div>
+                  <div><span>Items</span><strong>${itemCount}</strong></div>
+                </div>
+                ${
+                  orderItems.length
+                    ? `
+                      <div class="summary-items">
+                        ${orderItems
+                          .map(
+                            (item) => `
+                              <div class="summary-item">
+                                <span>${escapeHtml(item.name)} x${item.quantity || 1}</span>
+                                <strong>${money(Number(item.price || 0) * Number(item.quantity || 1))}</strong>
+                              </div>
+                            `,
+                          )
+                          .join("")}
+                      </div>
+                    `
+                    : ""
+                }
+              </div>
+            `
+            : ""
+        }
         <div class="button-row">
-          <a href="/order-history" class="button button--primary">View orders</a>
-          <a href="/" class="button button--ghost">Continue shopping</a>
+          <a href="${orderConfirmationContent.primaryHref || "/order-history"}" class="button button--primary">${escapeHtml(orderConfirmationContent.primaryLabel || "View orders")}</a>
+          <a href="${orderConfirmationContent.secondaryHref || "/"}" class="button button--ghost">${escapeHtml(orderConfirmationContent.secondaryLabel || "Continue shopping")}</a>
         </div>
       </div>
     </section>
@@ -656,23 +688,14 @@ function renderAlreadySignedIn(message, href, cta) {
       <div class="empty-state">
         <div class="empty-state__icon">${icon("user")}</div>
         <h1>Account active</h1>
-        <p>${message}</p>
-        <a href="${href}" class="button button--primary">${cta}</a>
+        <p>${escapeHtml(message)}</p>
+        <a href="${href}" class="button button--primary">${escapeHtml(cta)}</a>
       </div>
     </section>
   `;
 }
 
-function renderProfileTile({
-  href,
-  action,
-  message = "",
-  iconName,
-  title,
-  meta,
-  description,
-  tone = "default",
-}) {
+function renderProfileTile({ href, action, message = "", iconName, title, meta, description, tone = "default" }) {
   const content = `
     <span class="profile-tile__icon">${icon(iconName)}</span>
     <div class="profile-tile__body">
@@ -683,11 +706,7 @@ function renderProfileTile({
   `;
 
   if (href) {
-    return `
-      <a href="${href}" class="profile-tile ${tone === "danger" ? "profile-tile--danger" : ""}">
-        ${content}
-      </a>
-    `;
+    return `<a href="${href}" class="profile-tile ${tone === "danger" ? "profile-tile--danger" : ""}">${content}</a>`;
   }
 
   return `

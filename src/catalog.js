@@ -1,13 +1,23 @@
 import { categories, products } from "./data.js";
 import { slugifyCategory } from "./utils.js";
 
-export const categoryLookup = new Map(
-  categories.map((category) => [category.slug, category]),
-);
+export const categoryLookup = new Map();
+export const productLookup = new Map();
 
-export const productLookup = new Map(
-  products.map((product) => [product.id, product]),
-);
+rebuildCatalogIndexes();
+
+export function rebuildCatalogIndexes() {
+  categoryLookup.clear();
+  productLookup.clear();
+
+  categories.forEach((category) => {
+    categoryLookup.set(category.slug, category);
+  });
+
+  products.forEach((product) => {
+    productLookup.set(product.id, product);
+  });
+}
 
 export function getTagsScore(product) {
   return (

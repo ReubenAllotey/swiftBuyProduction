@@ -1,4 +1,10 @@
-import { categories, homeBenefits, products, trustedBrands } from "../data.js";
+import {
+  categories,
+  homeBenefits,
+  homeContent,
+  products,
+  trustedBrands,
+} from "../data.js";
 import { getBestsellerProducts, getFeaturedProducts, getNewProducts } from "../catalog.js";
 import { icon } from "../icons.js";
 import { escapeHtml, money } from "../utils.js";
@@ -28,8 +34,8 @@ export function renderHomePage() {
               <article class="benefit-card">
                 <span class="benefit-card__icon">${icon(item.icon)}</span>
                 <div>
-                  <h3>${item.title}</h3>
-                  <p>${item.detail}</p>
+                  <h3>${escapeHtml(item.title)}</h3>
+                  <p>${escapeHtml(item.detail)}</p>
                 </div>
               </article>
             `,
@@ -42,8 +48,8 @@ export function renderHomePage() {
       <div class="spotlight-panel">
         <div class="section-heading section-heading--spread">
           <div>
-            <p class="section-kicker">${icon("zap", "icon tiny-icon")} Flash sale</p>
-            <h2 class="section-title">Today's hottest deals</h2>
+            <p class="section-kicker">${icon("zap", "icon tiny-icon")} ${escapeHtml(homeContent.flashSale.kicker)}</p>
+            <h2 class="section-title">${escapeHtml(homeContent.flashSale.title)}</h2>
           </div>
           <div class="countdown">
             <span>Ends in</span>
@@ -63,7 +69,7 @@ export function renderHomePage() {
                 <a href="/product/${product.id}" class="flash-card">
                   <img src="${product.images[0]}" alt="${escapeHtml(product.name)}" />
                   <div>
-                    <p class="eyebrow">${product.brand}</p>
+                    <p class="eyebrow">${escapeHtml(product.brand)}</p>
                     <h3>${escapeHtml(product.name)}</h3>
                     <div class="price-row">
                       <strong>${money(product.price)}</strong>
@@ -76,7 +82,7 @@ export function renderHomePage() {
             .join("")}
         </div>
         <div class="spotlight-panel__cta">
-          <a href="/products" class="button button--primary">View all flash deals ${icon("arrowRight", "icon tiny-icon")}</a>
+          <a href="${homeContent.flashSale.ctaHref}" class="button button--primary">${escapeHtml(homeContent.flashSale.ctaLabel)} ${icon("arrowRight", "icon tiny-icon")}</a>
         </div>
       </div>
     </section>
@@ -101,28 +107,29 @@ export function renderHomePage() {
       <div class="story-grid">
         <div class="story-media">
           <img
-            src="https://images.unsplash.com/photo-1607082348824-0a96f2a4b9da?w=1200&h=900&fit=crop"
+            src="${homeContent.story.image}"
             alt="SwiftBuy storefront"
           />
           <div class="story-stats">
-            <div><strong>2M+</strong><span>Happy shoppers</span></div>
-            <div><strong>50K+</strong><span>Products</span></div>
-            <div><strong>4.9</strong><span>App rating</span></div>
+            ${homeContent.story.stats
+              .map(
+                (item) => `
+                  <div><strong>${escapeHtml(item.value)}</strong><span>${escapeHtml(item.label)}</span></div>
+                `,
+              )
+              .join("")}
           </div>
         </div>
         <div class="story-copy">
-          <p class="section-kicker">${icon("zap", "icon tiny-icon")} Our story</p>
-          <h2 class="section-title">Shopping at the speed of life</h2>
-          <p class="lead-copy">
-            SwiftBuy blends curated discovery, premium design, and a fast mobile experience into one storefront you can browse from anywhere.
-          </p>
+          <p class="section-kicker">${icon("zap", "icon tiny-icon")} ${escapeHtml(homeContent.story.kicker)}</p>
+          <h2 class="section-title">${escapeHtml(homeContent.story.title)}</h2>
+          <p class="lead-copy">${escapeHtml(homeContent.story.lead)}</p>
           <ul class="feature-list">
-            <li>${icon("sparkles", "icon tiny-icon")} AI-inspired product discovery</li>
-            <li>${icon("zap", "icon tiny-icon")} Fast checkout in a few taps</li>
-            <li>${icon("leaf", "icon tiny-icon")} Carbon-conscious shipping</li>
-            <li>${icon("star", "icon tiny-icon")} Daily members-only offers</li>
+            ${homeContent.story.featureList
+              .map((item) => `<li>${icon(item.icon, "icon tiny-icon")} ${escapeHtml(item.text)}</li>`)
+              .join("")}
           </ul>
-          <a href="/about" class="button button--secondary">Our mission</a>
+          <a href="${homeContent.story.ctaHref}" class="button button--secondary">${escapeHtml(homeContent.story.ctaLabel)}</a>
         </div>
       </div>
     </section>
@@ -135,14 +142,14 @@ export function renderHomePage() {
     <section class="container section reveal">
       <div class="promo-panel promo-panel--image">
         <img
-          src="https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=1600&h=700&fit=crop"
+          src="${homeContent.promo.image}"
           alt="Summer collection"
         />
         <div class="promo-panel__content">
-          <span class="promo-chip">Limited time offer</span>
-          <h2>Summer collection up to 70% off</h2>
-          <p>Premium electronics, fashion, and statement essentials at standout prices.</p>
-          <a href="/products?category=electronics" class="button button--light">Shop now</a>
+          <span class="promo-chip">${escapeHtml(homeContent.promo.chip)}</span>
+          <h2>${escapeHtml(homeContent.promo.title)}</h2>
+          <p>${escapeHtml(homeContent.promo.description)}</p>
+          <a href="${homeContent.promo.ctaHref}" class="button button--light">${escapeHtml(homeContent.promo.ctaLabel)}</a>
         </div>
       </div>
     </section>
@@ -162,9 +169,9 @@ export function renderHomePage() {
     </section>
 
     <section class="container section reveal">
-      <p class="brands-label">Trusted brands</p>
+      <p class="brands-label">${escapeHtml(homeContent.trustedBrandsLabel)}</p>
       <div class="brand-strip">
-        ${trustedBrands.map((brand) => `<span>${brand}</span>`).join("")}
+        ${trustedBrands.map((brand) => `<span>${escapeHtml(brand)}</span>`).join("")}
       </div>
     </section>
 
@@ -172,10 +179,10 @@ export function renderHomePage() {
       <div class="eco-banner">
         <div class="eco-banner__icon">${icon("leaf")}</div>
         <div>
-          <h3>SwiftBuy is carbon-neutral</h3>
-          <p>Recyclable packaging, carbon-offset shipping, and a design system tuned for efficient browsing.</p>
+          <h3>${escapeHtml(homeContent.ecoBanner.title)}</h3>
+          <p>${escapeHtml(homeContent.ecoBanner.description)}</p>
         </div>
-        <a href="/about">Learn more</a>
+        <a href="${homeContent.ecoBanner.ctaHref}">${escapeHtml(homeContent.ecoBanner.ctaLabel)}</a>
       </div>
     </section>
   `;

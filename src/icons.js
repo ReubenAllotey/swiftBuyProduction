@@ -2,6 +2,8 @@ const ICONS = {
   arrowRight:
     '<path d="M5 12h14"></path><path d="m13 5 7 7-7 7"></path>',
   bag: '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"></path><path d="M3 6h18"></path><path d="M16 10a4 4 0 0 1-8 0"></path>',
+  bell:
+    '<path d="M15 17H5a2 2 0 0 1-2-2c0-2.2 1.5-4.1 3.5-4.8V9a4.5 4.5 0 1 1 9 0v1.2c2 .7 3.5 2.6 3.5 4.8a2 2 0 0 1-2 2h-2"></path><path d="M9 20a3 3 0 0 0 6 0"></path>',
   check: '<path d="M20 6 9 17l-5-5"></path>',
   chevronDown: '<path d="m6 9 6 6 6-6"></path>',
   chevronLeft: '<path d="m15 18-6-6 6-6"></path>',

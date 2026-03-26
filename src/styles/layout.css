@@ -339,16 +339,62 @@
 
 .social-strip,
 .payment-strip {
+ 
   display: flex;
   flex-wrap: wrap;
   gap: 0.7rem;
 }
 
-.social-strip span,
-.payment-strip span {
-  padding: 0.55rem 0.8rem;
+.social-strip span {
+  padding: 0.30rem 0.6rem;
   border-radius: 999px;
   background: var(--surface);
+  margin-top: 20px;
+  
+}
+
+.payment-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.72rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 0.78rem;
+}
+
+.payment-chip strong {
+  font-weight: 700;
+}
+
+.payment-chip--visa {
+  border-color: rgba(10, 69, 202, 0.32);
+  color: #0a45ca;
+}
+
+.payment-chip--mastercard {
+  border-color: rgba(230, 70, 42, 0.28);
+  color: #c0392b;
+}
+
+.payment-chip--apple {
+  border-color: rgba(15, 17, 27, 0.24);
+}
+
+.payment-chip--paypal {
+  border-color: rgba(0, 87, 179, 0.22);
+  color: #0057b3;
+}
+
+.payment-chip--momo {
+  border-color: rgba(227, 161, 0, 0.3);
+  color: #8a6000;
+}
+
+.payment-chip--cash {
+  border-color: rgba(18, 165, 108, 0.25);
+  color: var(--success);
 }
 
 .footer-bottom {

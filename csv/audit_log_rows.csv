@@ -1,0 +1,14 @@
+id,user_id,action,table_name,record_id,old_value,new_value,ip_address,created_at
+1,,cart_add,cart,1,,,,2026-03-25 03:26:14.506833
+2,,order_create,orders,967576,,"{""total"":117.9892,""status"":""Processing""}",,2026-03-25 03:37:46.213684
+3,,logout,users,,,,,2026-03-25 03:49:53.197942
+4,,register,users,,,"{""role"":""buyer"",""email"":""you@gmail.com""}",,2026-03-25 03:52:17.720004
+5,,logout,users,,,,,2026-03-25 04:02:57.744704
+6,,login,users,,,"{""email"":""you@gmail.com""}",,2026-03-25 04:03:26.487984
+7,,logout,users,,,,,2026-03-25 04:03:57.346782
+8,,register,users,,,"{""role"":""buyer"",""email"":""john@gmail.com""}",,2026-03-25 04:05:09.190563
+9,,logout,users,,,,,2026-03-25 15:26:53.134589
+10,,register,users,,,"{""role"":""buyer"",""email"":""eman@gmail.com""}",,2026-03-25 16:02:50.243936
+11,,logout,users,,,,,2026-03-25 16:13:25.213776
+12,,logout,users,,,,,2026-03-25 16:13:25.650614
+13,,register,users,,,"{""role"":""buyer"",""email"":""example@gmail.com""}",,2026-03-25 16:26:24.250459

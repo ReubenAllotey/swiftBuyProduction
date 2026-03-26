@@ -1,5 +1,6 @@
 import { productLookup } from "../catalog.js";
 import { icon } from "../icons.js";
+import { getStoredOrderPaymentSummary } from "../payments.js";
 import { state, ui } from "../state.js";
 import { getCartSubtotal, getDetailedCartItems } from "../store.js";
 import { escapeHtml, formatDate, money } from "../utils.js";
@@ -79,10 +80,10 @@ export function renderCartPage() {
         <aside class="summary-card">
           <h2>Order summary</h2>
           <form class="promo-form" data-form="promo-code">
-            <label>
+            <label class="form-field">
               <span>Promo code</span>
               <div class="promo-form__row">
-                <input type="text" name="promoCode" value="${escapeHtml(ui.promoCode)}" placeholder="Try SAVE10" />
+                <input type="text" name="promoCode" value="${escapeHtml(ui.promoCode)}" placeholder="Try SAVE10" required />
                 <button type="submit" class="button button--ghost">Apply</button>
               </div>
             </label>
@@ -136,38 +137,108 @@ export function renderWishlistPage() {
 }
 
 export function renderOrderHistoryPage() {
-  const orders = [...state.orders].sort((a, b) => new Date(b.date) - new Date(a.date));
+  const params = new URLSearchParams(window.location.search);
+  const search = (params.get("q") || "").trim().toLowerCase();
+  const status = (params.get("status") || "all").trim().toLowerCase();
+  const allOrders = [...state.orders].sort((a, b) => new Date(b.date) - new Date(a.date));
+  const orders = allOrders.filter((order) => {
+    const paymentSummary = getStoredOrderPaymentSummary(order).toLowerCase();
+    const haystack = `${order.id} ${order.status} ${paymentSummary} ${order.date}`.toLowerCase();
+    const matchesSearch = !search || haystack.includes(search);
+    const matchesStatus = status === "all" || String(order.status || "").toLowerCase() === status;
+    return matchesSearch && matchesStatus;
+  });
 
   return `
     <section class="container section section--tight">
       <div class="page-header">
         <h1>Order history</h1>
-        <p>${orders.length} order${orders.length === 1 ? "" : "s"} on file</p>
+        <p>${orders.length} of ${allOrders.length} order${allOrders.length === 1 ? "" : "s"} shown</p>
       </div>
-      <div class="order-list">
-        ${orders
-          .map(
-            (order) => `
-              <article class="order-card">
-                <div class="order-card__head">
-                  <div>
-                    <h2>Order #${order.id}</h2>
-                    <p>Placed on ${formatDate(order.date)}</p>
-                  </div>
-                  <span class="status-pill status-pill--${order.status.toLowerCase()}">${order.status}</span>
-                </div>
-                <div class="order-card__foot">
-                  <div>
-                    <strong>${money(order.total)}</strong>
-                    <p>${order.itemsCount || order.items?.length || 0} item${(order.itemsCount || order.items?.length || 0) === 1 ? "" : "s"}</p>
-                  </div>
-                  <button type="button" class="button button--ghost" data-action="view-order-details">View details</button>
-                </div>
-              </article>
-            `,
-          )
-          .join("")}
-      </div>
+      <form data-form="workspace-search" data-search-route="/order-history" class="workspace-toolbar">
+        <label class="workspace-search">
+          ${icon("search", "icon tiny-icon")}
+          <input
+            type="search"
+            name="q"
+            value="${escapeHtml(search)}"
+            placeholder="Search by order ID, status, or payment..."
+          />
+        </label>
+        <label class="workspace-filter-select">
+          <span>Status</span>
+          <select name="status">
+            ${[
+              ["all", "All status"],
+              ["pending", "Pending"],
+              ["processing", "Processing"],
+              ["shipped", "Shipped"],
+              ["delivered", "Delivered"],
+            ]
+              .map(
+                ([value, label]) =>
+                  `<option value="${value}" ${status === value ? "selected" : ""}>${escapeHtml(label)}</option>`,
+              )
+              .join("")}
+          </select>
+        </label>
+        <button type="submit" class="button button--primary">Apply</button>
+      </form>
+      ${
+        orders.length
+          ? `
+            <div class="order-list">
+              ${orders
+                .map(
+                  (order) => `
+                    <article class="order-card">
+                      <div class="order-card__head">
+                        <div>
+                          <h2>Order #${order.id}</h2>
+                          <p>Placed on ${formatDate(order.date)}</p>
+                        </div>
+                        <span class="status-pill status-pill--${order.status.toLowerCase()}">${order.status}</span>
+                      </div>
+                      <div class="order-card__foot">
+                        <div>
+                          <strong>${money(order.total)}</strong>
+                          <p>${order.itemsCount || order.items?.length || 0} item${(order.itemsCount || order.items?.length || 0) === 1 ? "" : "s"}</p>
+                          <p>${escapeHtml(getStoredOrderPaymentSummary(order))}</p>
+                        </div>
+                        <div class="button-row">
+                          <button
+                            type="button"
+                            class="button button--ghost"
+                            data-action="view-order-details"
+                            data-order-id="${escapeHtml(order.id)}"
+                          >
+                            View details
+                          </button>
+                          <button
+                            type="button"
+                            class="button button--ghost"
+                            data-action="submit-order-review"
+                            data-order-id="${escapeHtml(order.id)}"
+                          >
+                            Leave review
+                          </button>
+                        </div>
+                      </div>
+                    </article>
+                  `,
+                )
+                .join("")}
+            </div>
+          `
+          : `
+            <div class="empty-state">
+              <div class="empty-state__icon">${icon("package")}</div>
+              <h2>No orders match that search</h2>
+              <p>Try another order ID, payment method, or status filter.</p>
+              <a href="/order-history" class="button button--primary">Clear search</a>
+            </div>
+          `
+      }
     </section>
   `;
 }

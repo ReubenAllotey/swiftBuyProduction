@@ -1,5 +1,11 @@
 import { productLookup } from "./catalog.js";
-import { state, writeState } from "./state.js";
+import {
+  createDefaultPasswordResetState,
+  state,
+  ui,
+  writeState,
+  writeUiState,
+} from "./state.js";
 
 export function applyTheme() {
   document.documentElement.dataset.theme = state.theme;
@@ -121,4 +127,13 @@ export function persistUser() {
 
 export function persistListingView() {
   writeState("listingView", state.listingView);
+}
+
+export function persistPasswordReset() {
+  writeUiState("passwordReset", ui.passwordReset);
+}
+
+export function clearPasswordReset() {
+  ui.passwordReset = createDefaultPasswordResetState();
+  writeUiState("passwordReset", ui.passwordReset);
 }

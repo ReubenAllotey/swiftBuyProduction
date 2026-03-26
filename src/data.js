@@ -1,618 +1,838 @@
-export const categories = [
-  {
-    id: "1",
-    name: "Electronics",
-    slug: "electronics",
-    image:
-      "https://images.unsplash.com/photo-1498049794561-7780e7231661?w=800&h=600&fit=crop",
-  },
-  {
-    id: "2",
-    name: "Fashion",
-    slug: "fashion",
-    image:
-      "https://images.unsplash.com/photo-1445205170230-053b83016050?w=800&h=600&fit=crop",
-  },
-  {
-    id: "3",
-    name: "Home & Garden",
-    slug: "home-garden",
-    image:
-      "https://images.unsplash.com/photo-1556912172-45b7abe8b7e1?w=800&h=600&fit=crop",
-  },
-  {
-    id: "4",
-    name: "Sports & Outdoors",
-    slug: "sports-outdoors",
-    image:
-      "https://images.unsplash.com/photo-1461896836934-ffe607ba8211?w=800&h=600&fit=crop",
-  },
-  {
-    id: "5",
-    name: "Books",
-    slug: "books",
-    image:
-      "https://images.unsplash.com/photo-1495446815901-a7297e633e8d?w=800&h=600&fit=crop",
-  },
-  {
-    id: "6",
-    name: "Toys & Games",
-    slug: "toys-games",
-    image:
-      "https://images.unsplash.com/photo-1558060370-d644479cb6f7?w=800&h=600&fit=crop",
-  },
+const RAW_BACKEND_API_URL = String(
+  import.meta.env.VITE_BACKEND_API_URL || import.meta.env.VITE_API_BASE_URL || "",
+).trim();
+
+const API_ROOT = resolveApiRoot(RAW_BACKEND_API_URL);
+
+const CATEGORY_IMAGE_BY_SLUG = {
+  electronics: "https://images.unsplash.com/photo-1498049794561-7780e7231661?w=800&h=600&fit=crop",
+  fashion: "https://images.unsplash.com/photo-1445205170230-053b83016050?w=800&h=600&fit=crop",
+  "home-garden": "https://images.unsplash.com/photo-1556912172-45b7abe8b7e1?w=800&h=600&fit=crop",
+  "sports-outdoors": "https://images.unsplash.com/photo-1461896836934-ffe607ba8211?w=800&h=600&fit=crop",
+  books: "https://images.unsplash.com/photo-1495446815901-a7297e633e8d?w=800&h=600&fit=crop",
+};
+
+const FALLBACK_CATEGORY_IMAGE =
+  "https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?w=800&h=600&fit=crop";
+
+const FALLBACK_PRODUCT_IMAGES = [
+  "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800&h=800&fit=crop",
+  "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800&h=800&fit=crop",
+  "https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?w=800&h=800&fit=crop",
+  "https://images.unsplash.com/photo-1551028719-00167b16eac5?w=800&h=800&fit=crop",
+  "https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=800&h=800&fit=crop",
+  "https://images.unsplash.com/photo-1572635196237-14b3f281503f?w=800&h=800&fit=crop",
+  "https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&h=800&fit=crop",
+  "https://images.unsplash.com/photo-1519710164239-da123dc03ef4?w=800&h=800&fit=crop",
 ];
 
-export const products = [
+const DEFAULT_HERO_SLIDES = [
   {
-    id: "1",
-    name: "Wireless Noise-Cancelling Headphones",
-    description:
-      "Premium over-ear headphones with active noise cancellation, 30-hour battery life, and spacious sound for work and travel.",
-    price: 299.99,
-    originalPrice: 349.99,
-    category: "Electronics",
-    brand: "AudioTech",
-    rating: 4.8,
-    reviewCount: 1234,
-    images: [
-      "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800&h=800&fit=crop",
-      "https://images.unsplash.com/photo-1484704849700-f032a568e944?w=800&h=800&fit=crop",
-    ],
-    inStock: true,
-    tags: ["bestseller", "new"],
-    colors: ["Black", "Silver", "Blue"],
+    image: "https://images.unsplash.com/photo-1512436991641-6745cdb1723f?w=1800&h=900&fit=crop",
+    eyebrow: "New arrivals",
+    title: "Shop products from live backend inventory",
+    copy: "Browse catalog updates synced from your backend endpoints.",
+    cta: "Shop now",
+    ctaPath: "/products",
+    secondaryCta: "Open dashboard",
+    secondaryPath: "/dashboard",
+    accent: "sunset",
   },
   {
-    id: "2",
-    name: "Smart Watch Series 7",
-    description:
-      "A fitness-first smartwatch with GPS, heart-rate insights, notifications, and water resistance for everyday wear.",
-    price: 399.99,
-    category: "Electronics",
-    brand: "TechWear",
-    rating: 4.6,
-    reviewCount: 892,
-    images: [
-      "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800&h=800&fit=crop",
-      "https://images.unsplash.com/photo-1546868871-7041f2a55e12?w=800&h=800&fit=crop",
-    ],
-    inStock: true,
-    tags: ["featured"],
-    colors: ["Black", "Rose Gold", "Space Gray"],
+    image: "https://images.unsplash.com/photo-1460353581641-37baddab0fa2?w=1800&h=900&fit=crop",
+    eyebrow: "Built for speed",
+    title: "Catalog, cart, and checkout powered by API",
+    copy: "Your storefront now loads products and categories from the backend service.",
+    cta: "Browse products",
+    ctaPath: "/products",
+    secondaryCta: "View orders",
+    secondaryPath: "/order-history",
+    accent: "ocean",
   },
   {
-    id: "3",
-    name: "4K Ultra HD Camera",
-    description:
-      "A mirrorless camera with a 24.2 MP sensor, 4K capture, fast autofocus, and a flexible everyday kit lens.",
-    price: 1299.99,
-    originalPrice: 1499.99,
-    category: "Electronics",
-    brand: "PhotoPro",
-    rating: 4.9,
-    reviewCount: 567,
-    images: [
-      "https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?w=800&h=800&fit=crop",
-      "https://images.unsplash.com/photo-1502920917128-1aa500764cbd?w=800&h=800&fit=crop",
-    ],
-    inStock: true,
-    tags: ["bestseller"],
-  },
-  {
-    id: "4",
-    name: "Bluetooth Speaker Pro",
-    description:
-      "A rugged waterproof speaker with 360-degree sound, deep bass, and all-day battery life for outdoor sessions.",
-    price: 149.99,
-    category: "Electronics",
-    brand: "SoundWave",
-    rating: 4.5,
-    reviewCount: 2103,
-    images: [
-      "https://images.unsplash.com/photo-1608043152269-423dbba4e7e1?w=800&h=800&fit=crop",
-      "https://images.unsplash.com/photo-1545454675-3531b543be5d?w=800&h=800&fit=crop",
-    ],
-    inStock: true,
-    colors: ["Red", "Blue", "Black", "Green"],
-  },
-  {
-    id: "5",
-    name: "Premium Leather Jacket",
-    description:
-      "A genuine leather jacket with a timeless silhouette, polished hardware, and a comfortable inner lining.",
-    price: 249.99,
-    originalPrice: 299.99,
-    category: "Fashion",
-    brand: "StyleCo",
-    rating: 4.7,
-    reviewCount: 445,
-    images: [
-      "https://images.unsplash.com/photo-1551028719-00167b16eac5?w=800&h=800&fit=crop",
-      "https://images.unsplash.com/photo-1520975867597-0af37a22e31e?w=800&h=800&fit=crop",
-    ],
-    inStock: true,
-    tags: ["new"],
-    sizes: ["S", "M", "L", "XL"],
-    colors: ["Black", "Brown"],
-  },
-  {
-    id: "6",
-    name: "Designer Sunglasses",
-    description:
-      "Polarized sunglasses with UV400 protection, lightweight frames, and a classic everyday shape.",
-    price: 179.99,
-    category: "Fashion",
-    brand: "VisionLux",
-    rating: 4.4,
-    reviewCount: 678,
-    images: [
-      "https://images.unsplash.com/photo-1572635196237-14b3f281503f?w=800&h=800&fit=crop",
-      "https://images.unsplash.com/photo-1511499767150-a48a237f0083?w=800&h=800&fit=crop",
-    ],
-    inStock: true,
-    colors: ["Black", "Tortoise", "Gold"],
-  },
-  {
-    id: "7",
-    name: "Classic Canvas Sneakers",
-    description:
-      "Comfortable low-top sneakers with a durable canvas upper and cushioned sole for daily wear.",
-    price: 79.99,
-    category: "Fashion",
-    brand: "UrbanStep",
-    rating: 4.3,
-    reviewCount: 1567,
-    images: [
-      "https://images.unsplash.com/photo-1525966222134-fcfa99b8ae77?w=800&h=800&fit=crop",
-      "https://images.unsplash.com/photo-1549298916-b41d501d3772?w=800&h=800&fit=crop",
-    ],
-    inStock: true,
-    tags: ["bestseller"],
-    sizes: ["6", "7", "8", "9", "10", "11"],
-    colors: ["White", "Black", "Red", "Navy"],
-  },
-  {
-    id: "8",
-    name: "Wool Blend Coat",
-    description:
-      "A structured wool-blend coat with a clean button front, warm feel, and easy day-to-night styling.",
-    price: 199.99,
-    originalPrice: 259.99,
-    category: "Fashion",
-    brand: "WinterWear",
-    rating: 4.6,
-    reviewCount: 334,
-    images: [
-      "https://images.unsplash.com/photo-1539533018447-63fcce2678e3?w=800&h=800&fit=crop",
-      "https://images.unsplash.com/photo-1591047139829-d91aecb6caea?w=800&h=800&fit=crop",
-    ],
-    inStock: true,
-    sizes: ["S", "M", "L", "XL"],
-    colors: ["Camel", "Gray", "Navy"],
-  },
-  {
-    id: "9",
-    name: "Modern Table Lamp",
-    description:
-      "A minimalist LED lamp with adjustable brightness, touch controls, and a built-in USB charging port.",
-    price: 89.99,
-    category: "Home & Garden",
-    brand: "LightHouse",
-    rating: 4.5,
-    reviewCount: 892,
-    images: [
-      "https://images.unsplash.com/photo-1507473885765-e6ed057f782c?w=800&h=800&fit=crop",
-      "https://images.unsplash.com/photo-1513506003901-1e6a229e2d15?w=800&h=800&fit=crop",
-    ],
-    inStock: true,
-    tags: ["featured"],
-    colors: ["White", "Black", "Wood"],
-  },
-  {
-    id: "10",
-    name: "Ceramic Plant Pot Set",
-    description:
-      "A handcrafted set of three ceramic pots with drainage, bamboo trays, and a clean indoor look.",
-    price: 45.99,
-    category: "Home & Garden",
-    brand: "GreenSpace",
-    rating: 4.7,
-    reviewCount: 1245,
-    images: [
-      "https://images.unsplash.com/photo-1485955900006-10f4d324d411?w=800&h=800&fit=crop",
-      "https://images.unsplash.com/photo-1459411552884-841db9b3cc2a?w=800&h=800&fit=crop",
-    ],
-    inStock: true,
-    tags: ["bestseller"],
-  },
-  {
-    id: "11",
-    name: "Premium Throw Pillow",
-    description:
-      "A soft velvet accent pillow with hypoallergenic fill and a machine-washable cover for easy upkeep.",
-    price: 34.99,
-    category: "Home & Garden",
-    brand: "CozyHome",
-    rating: 4.4,
-    reviewCount: 567,
-    images: [
-      "https://images.unsplash.com/photo-1584100936595-c0654b55a2e2?w=800&h=800&fit=crop",
-      "https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?w=800&h=800&fit=crop",
-    ],
-    inStock: true,
-    colors: ["Navy", "Gray", "Blush", "Mustard"],
-  },
-  {
-    id: "12",
-    name: "Bamboo Cutting Board Set",
-    description:
-      "Three eco-friendly bamboo boards with juice grooves, handles, and long-lasting kitchen utility.",
-    price: 49.99,
-    category: "Home & Garden",
-    brand: "EcoKitchen",
-    rating: 4.8,
-    reviewCount: 789,
-    images: [
-      "https://images.unsplash.com/photo-1556909114-f6e7ad7d3136?w=800&h=800&fit=crop",
-      "https://images.unsplash.com/photo-1565183928294-7d22f6c78a41?w=800&h=800&fit=crop",
-    ],
-    inStock: true,
-    tags: ["new"],
-  },
-  {
-    id: "13",
-    name: "Yoga Mat Pro",
-    description:
-      "An extra-thick non-slip exercise mat made from eco-friendly TPE, complete with a carrying strap.",
-    price: 59.99,
-    originalPrice: 79.99,
-    category: "Sports & Outdoors",
-    brand: "FitLife",
-    rating: 4.6,
-    reviewCount: 1456,
-    images: [
-      "https://images.unsplash.com/photo-1601925260368-ae2f83cf8b7f?w=800&h=800&fit=crop",
-      "https://images.unsplash.com/photo-1592432678016-e910b452bdc1?w=800&h=800&fit=crop",
-    ],
-    inStock: true,
-    tags: ["bestseller"],
-    colors: ["Purple", "Blue", "Pink", "Black"],
-  },
-  {
-    id: "14",
-    name: "Camping Tent - 4 Person",
-    description:
-      "A weather-ready family tent with easy setup, UV protection, airflow windows, and generous floor space.",
-    price: 189.99,
-    category: "Sports & Outdoors",
-    brand: "AdventureGear",
-    rating: 4.5,
-    reviewCount: 634,
-    images: [
-      "https://images.unsplash.com/photo-1478131143081-80f7f84ca84d?w=800&h=800&fit=crop",
-      "https://images.unsplash.com/photo-1504280390367-361c6d9f38f4?w=800&h=800&fit=crop",
-    ],
-    inStock: true,
-    colors: ["Green", "Blue"],
-  },
-  {
-    id: "15",
-    name: "Stainless Steel Water Bottle",
-    description:
-      "A double-wall insulated bottle that keeps drinks cold for 24 hours and hot for 12 hours.",
-    price: 29.99,
-    category: "Sports & Outdoors",
-    brand: "HydroMax",
-    rating: 4.7,
-    reviewCount: 2234,
-    images: [
-      "https://images.unsplash.com/photo-1602143407151-7111542de6e8?w=800&h=800&fit=crop",
-      "https://images.unsplash.com/photo-1523362628745-0c100150b504?w=800&h=800&fit=crop",
-    ],
-    inStock: true,
-    tags: ["featured"],
-    colors: ["Black", "White", "Blue", "Pink", "Green"],
-  },
-  {
-    id: "16",
-    name: "Adjustable Dumbbells Set",
-    description:
-      "Space-saving dumbbells with quick dial adjustments, a storage tray, and a full at-home strength range.",
-    price: 349.99,
-    originalPrice: 399.99,
-    category: "Sports & Outdoors",
-    brand: "PowerFit",
-    rating: 4.9,
-    reviewCount: 456,
-    images: [
-      "https://images.unsplash.com/photo-1517836357463-d25dfeac3438?w=800&h=800&fit=crop",
-      "https://images.unsplash.com/photo-1571902943202-507ec2618e8f?w=800&h=800&fit=crop",
-    ],
-    inStock: true,
-    tags: ["bestseller"],
-  },
-  {
-    id: "17",
-    name: "The Art of Programming",
-    description:
-      "A modern software guide that covers algorithms, patterns, data structures, and practical engineering habits.",
-    price: 49.99,
-    category: "Books",
-    brand: "TechBooks",
-    rating: 4.8,
-    reviewCount: 1123,
-    images: [
-      "https://images.unsplash.com/photo-1532012197267-da84d127e765?w=800&h=800&fit=crop",
-      "https://images.unsplash.com/photo-1543002588-bfa74002ed7e?w=800&h=800&fit=crop",
-    ],
-    inStock: true,
-    tags: ["bestseller"],
-  },
-  {
-    id: "18",
-    name: "Mindfulness for Beginners",
-    description:
-      "An approachable introduction to meditation, stress reduction, and daily mindfulness habits.",
-    price: 24.99,
-    category: "Books",
-    brand: "WellnessPress",
-    rating: 4.5,
-    reviewCount: 889,
-    images: [
-      "https://images.unsplash.com/photo-1544947950-fa07a98d237f?w=800&h=800&fit=crop",
-      "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=800&h=800&fit=crop",
-    ],
-    inStock: true,
-  },
-  {
-    id: "19",
-    name: "Cookbook: World Flavors",
-    description:
-      "A richly photographed cookbook packed with more than 200 globally inspired recipes and kitchen guidance.",
-    price: 39.99,
-    originalPrice: 49.99,
-    category: "Books",
-    brand: "CulinaryArts",
-    rating: 4.7,
-    reviewCount: 567,
-    images: [
-      "https://images.unsplash.com/photo-1490645935967-10de6ba17061?w=800&h=800&fit=crop",
-      "https://images.unsplash.com/photo-1482049016688-2d3e1b311543?w=800&h=800&fit=crop",
-    ],
-    inStock: true,
-    tags: ["new"],
-  },
-  {
-    id: "20",
-    name: "Science Fiction Collection",
-    description:
-      "A boxed set of award-winning science fiction novels spanning space opera, cyberpunk, and dystopian worlds.",
-    price: 69.99,
-    category: "Books",
-    brand: "Epic Tales",
-    rating: 4.9,
-    reviewCount: 345,
-    images: [
-      "https://images.unsplash.com/photo-1497633762265-9d179a990aa6?w=800&h=800&fit=crop",
-      "https://images.unsplash.com/photo-1481627834876-b7833e8f5570?w=800&h=800&fit=crop",
-    ],
-    inStock: true,
-    tags: ["featured"],
-  },
-  {
-    id: "21",
-    name: "Building Blocks Set - 1000 Pieces",
-    description:
-      "A creative block set with specialty parts, wheels, windows, and plenty of room for imaginative builds.",
-    price: 59.99,
-    category: "Toys & Games",
-    brand: "BuildMaster",
-    rating: 4.6,
-    reviewCount: 1678,
-    images: [
-      "https://images.unsplash.com/photo-1587654780291-39c9404d746b?w=800&h=800&fit=crop",
-      "https://images.unsplash.com/photo-1558060370-d644479cb6f7?w=800&h=800&fit=crop",
-    ],
-    inStock: true,
-    tags: ["bestseller"],
-  },
-  {
-    id: "22",
-    name: "Strategy Board Game",
-    description:
-      "A family-friendly strategy game with rich artwork, deep choices, and a satisfying 60 to 90 minute playtime.",
-    price: 44.99,
-    category: "Toys & Games",
-    brand: "GameNight",
-    rating: 4.8,
-    reviewCount: 892,
-    images: [
-      "https://images.unsplash.com/photo-1606167668584-78701c57f13d?w=800&h=800&fit=crop",
-      "https://images.unsplash.com/photo-1632501641765-e568d28b0015?w=800&h=800&fit=crop",
-    ],
-    inStock: true,
-    tags: ["featured"],
-  },
-  {
-    id: "23",
-    name: "Remote Control Race Car",
-    description:
-      "A fast rechargeable RC car with 2.4 GHz control, sharp handling, and a playful weekend-ready design.",
-    price: 79.99,
-    originalPrice: 99.99,
-    category: "Toys & Games",
-    brand: "SpeedToy",
-    rating: 4.4,
-    reviewCount: 567,
-    images: [
-      "https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=800&h=800&fit=crop",
-      "https://images.unsplash.com/photo-1552820728-8b83bb6b773f?w=800&h=800&fit=crop",
-    ],
-    inStock: true,
-    colors: ["Red", "Blue"],
-  },
-  {
-    id: "24",
-    name: "Puzzle - 1000 Piece Landscape",
-    description:
-      "A premium jigsaw puzzle featuring scenic photography, sturdy pieces, and a full-size reference poster.",
-    price: 24.99,
-    category: "Toys & Games",
-    brand: "PuzzlePro",
-    rating: 4.5,
-    reviewCount: 1234,
-    images: [
-      "https://images.unsplash.com/photo-1587731556938-38755b4803a6?w=800&h=800&fit=crop",
-      "https://images.unsplash.com/photo-1543107677-9d77fe40d4cd?w=800&h=800&fit=crop",
-    ],
-    inStock: true,
-  },
-];
-
-export const heroSlides = [
-  {
-    eyebrow: "Flash deals live now",
-    title: "Next-level electronics for everyday momentum",
-    copy:
-      "Shop premium gear, audio, wearables, and work-from-anywhere essentials with limited-time savings.",
-    cta: "Shop electronics",
-    secondaryCta: "Browse all products",
-    ctaPath: "/products?category=electronics",
-    secondaryPath: "/products",
-    image:
-      "https://images.unsplash.com/photo-1491553895911-0055eca6402d?w=1600&h=900&fit=crop",
-    accent: "electric",
-  },
-  {
-    eyebrow: "New collection 2026",
-    title: "Fresh fashion built for the modern routine",
-    copy:
-      "From premium outerwear to everyday sneakers, discover confident pieces with comfort-first details.",
-    cta: "Explore fashion",
-    secondaryCta: "See lookbook",
-    ctaPath: "/products?category=fashion",
-    secondaryPath: "/about",
-    image:
-      "https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=1600&h=900&fit=crop",
+    image: "https://images.unsplash.com/photo-1555529669-e69e7aa0ba9a?w=1800&h=900&fit=crop",
+    eyebrow: "Seller tools",
+    title: "Manage listings and track performance",
+    copy: "Add products, review orders, and monitor activity in one place.",
+    cta: "Seller workspace",
+    ctaPath: "/seller-dashboard",
+    secondaryCta: "Admin panel",
+    secondaryPath: "/admin-dashboard",
     accent: "violet",
   },
+];
+
+const DEFAULT_HOME_BENEFITS = [
   {
-    eyebrow: "Home refresh",
-    title: "Calm spaces, better routines, brighter rooms",
-    copy:
-      "Bring warmth to your setup with practical home goods, clean lines, and small details that feel considered.",
-    cta: "Shop home",
-    secondaryCta: "See story",
-    ctaPath: "/products?category=home-garden",
-    secondaryPath: "/about",
-    image:
-      "https://images.unsplash.com/photo-1555041469-a586c61ea9bc?w=1600&h=900&fit=crop",
-    accent: "cyan",
+    icon: "truck",
+    title: "Fast shipping",
+    detail: "Reliable delivery with real-time fulfillment updates.",
+  },
+  {
+    icon: "shield",
+    title: "Secure checkout",
+    detail: "Protected payment and account workflows.",
+  },
+  {
+    icon: "zap",
+    title: "Live inventory",
+    detail: "Catalog data is synced from backend API endpoints.",
+  },
+  {
+    icon: "sparkles",
+    title: "Curated picks",
+    detail: "Discover trending products across popular categories.",
   },
 ];
 
-export const homeBenefits = [
-  { icon: "truck", title: "Free shipping", detail: "On orders over $50" },
-  { icon: "shield", title: "Secure payments", detail: "Encrypted checkout flow" },
-  { icon: "rotate", title: "Easy returns", detail: "30-day hassle-free window" },
-  { icon: "sparkles", title: "Smart discovery", detail: "Curated picks across every page" },
+const DEFAULT_AI_SUGGESTIONS = [
+  "Try filtering by category and rating to find your best match faster.",
+  "Sort by newest to discover the latest products from sellers.",
+  "Use wishlist to track items before your next checkout.",
 ];
 
-export const aiSuggestions = [
-  "Trending audio gear near you",
-  "Fresh sneaker drops matched to your taste",
-  "Highly rated tech deals this week",
-  "Home essentials for a calmer setup",
-  "Workout favorites aligned to your wishlist",
-];
-
-export const faqItems = [
+const DEFAULT_FAQ_ITEMS = [
   {
-    question: "What payment methods do you accept?",
-    answer:
-      "We accept major credit cards, PayPal, Apple Pay, and other standard digital checkout options in this demo storefront.",
+    question: "How quickly are orders processed?",
+    answer: "Most orders move to processing shortly after payment confirmation.",
   },
   {
-    question: "How long does shipping take?",
-    answer:
-      "Standard shipping usually takes 5 to 7 business days. Express delivery options can arrive in 2 to 3 business days.",
+    question: "Can I update my seller listing later?",
+    answer: "Yes, you can edit listing details and inventory from seller tools.",
   },
   {
-    question: "What is your return policy?",
-    answer:
-      "Most items can be returned within 30 days if they are unused and in their original packaging.",
-  },
-  {
-    question: "Do you ship internationally?",
-    answer:
-      "Yes. Delivery windows and costs vary by location, but the storefront is set up to represent a global-friendly catalog.",
-  },
-  {
-    question: "How can I track my order?",
-    answer:
-      "You will see new orders in the order history area after checkout, and customers typically receive tracking updates by email.",
-  },
-  {
-    question: "Can I cancel or edit an order?",
-    answer:
-      "Orders can usually be updated shortly after purchase. For this demo, order updates are mocked and shown as standard support guidance.",
+    question: "Do you support multiple payment methods?",
+    answer: "Checkout supports card and mobile money based on your region settings.",
   },
 ];
 
-export const contactCards = [
+const DEFAULT_CONTACT_CARDS = [
   {
     icon: "mail",
-    title: "Email us",
+    title: "Support email",
     info: "support@swiftbuy.com",
-    detail: "Expect a reply within one business day.",
+    detail: "Reach out for account, order, or payment help.",
   },
   {
     icon: "phone",
-    title: "Call us",
-    info: "1-800-SWIFTBUY",
-    detail: "Monday to Friday, 9 AM to 6 PM EST.",
+    title: "Phone",
+    info: "+1 (555) 010-2400",
+    detail: "Mon-Fri, 9:00 AM to 6:00 PM",
   },
   {
     icon: "mapPin",
-    title: "Visit us",
-    info: "123 Commerce Street, New York, NY 10001",
-    detail: "Come by for brand and partner meetings.",
+    title: "Office",
+    info: "Downtown Accra",
+    detail: "Product and seller operations team",
   },
 ];
 
-export const trustedBrands = [
-  "AudioTech",
+const DEFAULT_TRUSTED_BRANDS = [
+  "SwiftAudio",
   "TechWear",
-  "PhotoPro",
-  "StyleCo",
+  "DataVault",
   "FitLife",
-  "GameNight",
+  "UrbanGear",
+  "SoundWave",
 ];
 
-export const mockOrders = [
-  {
-    id: "12345",
-    date: "2026-02-15",
-    status: "Delivered",
-    total: 299.99,
-    itemsCount: 3,
-    items: [],
+const DEFAULT_SITE_CONTENT = {
+  promoBar: "Live backend sync enabled",
+  newsletter: {
+    kicker: "Stay updated",
+    title: "Get product drops and offers",
+    description: "Receive curated picks, launch alerts, and seller updates.",
   },
-  {
-    id: "12346",
-    date: "2026-02-28",
-    status: "Shipped",
-    total: 149.99,
-    itemsCount: 1,
-    items: [],
+  footer: {
+    description:
+      "SwiftBuy connects shoppers with trusted sellers through fast, API-powered storefront experiences.",
+    contactPoints: [
+      { icon: "mail", text: "support@swiftbuy.com" },
+      { icon: "phone", text: "+1 (555) 010-2400" },
+    ],
+    quickLinks: [
+      { label: "Home", href: "/" },
+      { label: "Products", href: "/products" },
+      { label: "Order history", href: "/order-history" },
+      { label: "Profile", href: "/profile" },
+    ],
+    supportLinks: [
+      { label: "Contact", href: "/contact" },
+      { label: "FAQ", href: "/faq" },
+      { label: "About", href: "/about" },
+    ],
+    socialLinks: ["Instagram", "LinkedIn", "X"],
+    paymentMethods: ["Visa", "Mastercard", "PayPal", "Mobile Money"],
   },
-  {
-    id: "12347",
-    date: "2026-03-01",
-    status: "Processing",
-    total: 89.99,
-    itemsCount: 2,
-    items: [],
+};
+
+const DEFAULT_HOME_CONTENT = {
+  flashSale: {
+    kicker: "Today only",
+    title: "Featured picks from live inventory",
+    ctaHref: "/products?sort=featured",
+    ctaLabel: "View featured",
   },
-];
+  story: {
+    image: "https://images.unsplash.com/photo-1515378791036-0648a3ef77b2?w=1000&h=900&fit=crop",
+    stats: [
+      { value: "99.9%", label: "Uptime" },
+      { value: "24/7", label: "Catalog availability" },
+      { value: "500+", label: "Active listings" },
+    ],
+    kicker: "Built for modern commerce",
+    title: "A storefront connected directly to your backend",
+    lead: "Products, categories, and operational data are synced through API routes.",
+    featureList: [
+      { icon: "check", text: "Backend-driven product inventory" },
+      { icon: "check", text: "Seller and buyer workflows" },
+      { icon: "check", text: "Admin monitoring and controls" },
+    ],
+    ctaHref: "/about",
+    ctaLabel: "Learn more",
+  },
+  promo: {
+    image: "https://images.unsplash.com/photo-1556740749-887f6717d7e4?w=1200&h=700&fit=crop",
+    chip: "Seller spotlight",
+    title: "Keep your listings active",
+    description: "Create, edit, and publish products with API-backed sync.",
+    ctaHref: "/add-product",
+    ctaLabel: "Add product",
+  },
+  trustedBrandsLabel: "Trusted by growing marketplace brands",
+  ecoBanner: {
+    title: "Efficient operations",
+    description: "Run storefront, seller, and admin workflows from one frontend.",
+    ctaHref: "/dashboard",
+    ctaLabel: "Open dashboard",
+  },
+};
+
+const DEFAULT_ABOUT_CONTENT = {
+  hero: {
+    kicker: "About",
+    title: "SwiftBuy storefront",
+    description: "An API-driven commerce frontend for buyers, sellers, and admins.",
+  },
+  story: {
+    title: "Why SwiftBuy",
+    lead: "We focus on speed, reliability, and clarity in every customer journey.",
+    body: "This storefront integrates directly with backend CRUD endpoints so your live data powers the experience.",
+    image: "https://images.unsplash.com/photo-1520607162513-77705c0f0d4a?w=1000&h=800&fit=crop",
+  },
+  stats: [
+    { value: "10k+", label: "Orders processed" },
+    { value: "2k+", label: "Catalog items" },
+    { value: "99%", label: "Successful checkouts" },
+  ],
+  cta: {
+    title: "Need help with your store?",
+    description: "Our support team can help you configure catalog and seller workflows.",
+    label: "Contact support",
+    href: "/contact",
+  },
+};
+
+const DEFAULT_CONTACT_PAGE_CONTENT = {
+  hero: {
+    kicker: "Contact",
+    title: "Talk to the SwiftBuy team",
+    description: "Questions, feedback, and partnership requests are always welcome.",
+  },
+  form: {
+    title: "Send us a message",
+    description: "We usually reply within one business day.",
+    submitLabel: "Send message",
+  },
+};
+
+const DEFAULT_FAQ_PAGE_CONTENT = {
+  hero: {
+    kicker: "FAQ",
+    title: "Frequently asked questions",
+    description: "Quick answers about orders, sellers, and account workflows.",
+  },
+  support: {
+    title: "Need more help?",
+    description: "Our team is here to help with account and store setup.",
+    label: "Contact support",
+    href: "/contact",
+  },
+};
+
+const DEFAULT_ORDER_CONFIRMATION_CONTENT = {
+  kicker: "Order confirmed",
+  title: "Thanks for shopping with SwiftBuy",
+  description: "is being prepared and will be updated in your order history.",
+  steps: [
+    "Order confirmed",
+    "Preparing shipment",
+    "Out for delivery",
+  ],
+  primaryLabel: "View orders",
+  primaryHref: "/order-history",
+  secondaryLabel: "Continue shopping",
+  secondaryHref: "/",
+};
+
+export const categories = [];
+export const products = [];
+export const heroSlides = [];
+export const homeBenefits = [];
+export const aiSuggestions = [];
+export const faqItems = [];
+export const contactCards = [];
+export const trustedBrands = [];
+export const siteContent = createEmptySiteContent();
+export const homeContent = createEmptyHomeContent();
+export const aboutContent = createEmptyAboutContent();
+export const contactPageContent = createEmptyContactPageContent();
+export const faqPageContent = createEmptyFaqPageContent();
+export const orderConfirmationContent = createEmptyOrderConfirmationContent();
+export const sellerContent = createEmptySellerContent();
+export const adminContent = createEmptyAdminContent();
+
+applyStaticContentDefaults();
+
+export async function hydrateDataStore() {
+  const [categoriesResult, productsResult, usersResult] = await Promise.allSettled([
+    fetchBackendRows("/categories", {
+      select: "id,name,description",
+      order: "name.asc",
+      limit: 250,
+    }),
+    fetchBackendRows("/products", {
+      select: "*",
+      is_active: "eq.true",
+      order: "created_at.desc",
+      limit: 600,
+    }),
+    fetchBackendRows("/users", {
+      select: "id,name,username",
+      order: "created_at.desc",
+      limit: 1500,
+    }),
+  ]);
+
+  if (categoriesResult.status === "rejected") {
+    throw categoriesResult.reason;
+  }
+  if (productsResult.status === "rejected") {
+    throw productsResult.reason;
+  }
+
+  const backendCategories = categoriesResult.value;
+  const backendProducts = productsResult.value;
+  const backendUsers = usersResult.status === "fulfilled" ? usersResult.value : [];
+
+  const mappedCategories = backendCategories.map(mapBackendCategory).filter(Boolean);
+  const categoryNamesById = new Map(
+    mappedCategories.map((category) => [String(category.id), category.name]),
+  );
+  const userNamesById = new Map(
+    backendUsers
+      .map((user) => {
+        const id = String(user?.id || "").trim();
+        const displayName = getUserDisplayName(user);
+        if (!id || !displayName) {
+          return null;
+        }
+        return [id, displayName];
+      })
+      .filter(Boolean),
+  );
+  const productTagsById = buildProductTagsById(backendProducts);
+  const mappedProducts = backendProducts
+    .map((product, index) =>
+      mapBackendProduct(product, index, categoryNamesById, productTagsById, userNamesById),
+    )
+    .filter(Boolean);
+
+  syncArray(categories, mappedCategories);
+  syncArray(products, mappedProducts);
+
+  return {
+    categories: mappedCategories,
+    products: mappedProducts,
+  };
+}
+
+function resolveApiRoot(rawBaseUrl) {
+  const normalized = String(rawBaseUrl || "").replace(/\/+$/, "");
+  if (!normalized) {
+    return "/api";
+  }
+
+  return normalized.endsWith("/api") ? normalized : `${normalized}/api`;
+}
+
+function toSearchParams(query = {}) {
+  const params = new URLSearchParams();
+
+  Object.entries(query).forEach(([key, value]) => {
+    if (value === undefined || value === null || value === "") {
+      return;
+    }
+
+    if (Array.isArray(value)) {
+      value.forEach((entry) => params.append(key, String(entry)));
+      return;
+    }
+
+    params.append(key, String(value));
+  });
+
+  return params;
+}
+
+function toApiUrl(path, query = {}) {
+  const safePath = String(path || "").startsWith("/") ? String(path) : `/${String(path || "")}`;
+  const params = toSearchParams(query);
+  const suffix = params.toString();
+
+  return `${API_ROOT}${safePath}${suffix ? `?${suffix}` : ""}`;
+}
+
+async function fetchBackendRows(path, query = {}) {
+  const response = await fetch(toApiUrl(path, query), {
+    headers: {
+      Accept: "application/json",
+    },
+  });
+
+  const text = await response.text();
+  let payload = null;
+
+  if (text) {
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      payload = text;
+    }
+  }
+
+  const hasExplicitFailure =
+    payload &&
+    typeof payload === "object" &&
+    Object.prototype.hasOwnProperty.call(payload, "success") &&
+    payload.success === false;
+
+  if (!response.ok || hasExplicitFailure) {
+    const message =
+      payload && typeof payload === "object"
+        ? String(payload.message || payload.error || "")
+        : "";
+
+    throw new Error(
+      message.trim() || `Backend request failed for ${path} with status ${response.status}.`,
+    );
+  }
+
+  if (payload && typeof payload === "object" && Array.isArray(payload.data)) {
+    return payload.data;
+  }
+
+  if (payload && typeof payload === "object" && payload.data && typeof payload.data === "object") {
+    return [payload.data];
+  }
+
+  return [];
+}
+
+function slugify(value) {
+  return String(value || "")
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+function toFiniteNumber(value, fallback = 0) {
+  const numeric = Number(value);
+  return Number.isFinite(numeric) ? numeric : fallback;
+}
+
+function getUserDisplayName(user) {
+  const name = String(user?.name || "").trim();
+  if (name) {
+    return name;
+  }
+  const username = String(user?.username || "").trim();
+  if (username) {
+    return username;
+  }
+  return "";
+}
+
+function normalizeStock(value) {
+  return Math.max(0, Math.floor(toFiniteNumber(value, 0)));
+}
+
+function normalizeImageUrl(value, fallback = "") {
+  const normalized = String(value || "").trim();
+  return normalized || fallback;
+}
+
+function mapBackendCategory(category, index) {
+  const id = String(category?.id || `category-${index + 1}`);
+  const name = String(category?.name || "General").trim() || "General";
+  const slug = slugify(name) || `category-${index + 1}`;
+
+  return {
+    id,
+    name,
+    slug,
+    image: CATEGORY_IMAGE_BY_SLUG[slug] || FALLBACK_CATEGORY_IMAGE,
+  };
+}
+
+function buildProductTagsById(productRows = []) {
+  const rows = Array.isArray(productRows) ? productRows : [];
+
+  const topCount = Math.max(1, Math.min(12, rows.length));
+  const bySold = [...rows].sort(
+    (left, right) => toFiniteNumber(right?.total_sold, 0) - toFiniteNumber(left?.total_sold, 0),
+  );
+  const byRating = [...rows].sort(
+    (left, right) => toFiniteNumber(right?.rating, 0) - toFiniteNumber(left?.rating, 0),
+  );
+  const byCreated = [...rows].sort((left, right) => {
+    const leftTime = Date.parse(String(left?.created_at || "")) || 0;
+    const rightTime = Date.parse(String(right?.created_at || "")) || 0;
+    return rightTime - leftTime;
+  });
+
+  const bestsellerIds = new Set(
+    bySold.slice(0, topCount).map((item) => String(item?.id || "")).filter(Boolean),
+  );
+  const featuredIds = new Set(
+    byRating.slice(0, topCount).map((item) => String(item?.id || "")).filter(Boolean),
+  );
+  const newestIds = new Set(
+    byCreated.slice(0, topCount).map((item) => String(item?.id || "")).filter(Boolean),
+  );
+
+  const tagsById = new Map();
+
+  rows.forEach((item, index) => {
+    const id = String(item?.id || `product-${index + 1}`);
+    const tags = [];
+
+    if (featuredIds.has(id)) {
+      tags.push("featured");
+    }
+    if (bestsellerIds.has(id)) {
+      tags.push("bestseller");
+    }
+    if (newestIds.has(id)) {
+      tags.push("new");
+    }
+
+    if (!tags.length && index < 6) {
+      tags.push("featured");
+    }
+
+    tagsById.set(id, tags);
+  });
+
+  return tagsById;
+}
+
+function mapBackendProduct(product, index, categoryNamesById, productTagsById, userNamesById) {
+  const id = String(product?.id || `product-${index + 1}`);
+  const name = String(product?.name || "Product").trim() || "Product";
+  const stock = normalizeStock(product?.stock);
+  const baseImage = normalizeImageUrl(
+    product?.image_url,
+    FALLBACK_PRODUCT_IMAGES[index % FALLBACK_PRODUCT_IMAGES.length],
+  );
+  const secondaryImage = normalizeImageUrl(
+    product?.secondary_image_url || product?.secondaryImageUrl || product?.image_url_secondary || product?.image_url_2,
+    baseImage,
+  );
+  const categoryName =
+    categoryNamesById.get(String(product?.category_id || "")) || "General";
+  const rating = Math.max(0, toFiniteNumber(product?.rating, 4.3));
+  const reviewCount = Math.max(0, Math.floor(toFiniteNumber(product?.total_reviews, 0)));
+  const originalPriceValue = toFiniteNumber(product?.original_price, 0);
+  const priceValue = Math.max(0, toFiniteNumber(product?.price, 0));
+  const tags = [...(productTagsById.get(id) || [])];
+  const normalizedInventoryStatus = String(product?.inventory_status || "").toLowerCase();
+  const inStock = stock > 0 && !normalizedInventoryStatus.includes("out");
+  const ownerId = String(product?.user_id || product?.seller_id || "").trim();
+  const ownerNameFromUsers = ownerId ? String(userNamesById.get(ownerId) || "").trim() : "";
+  const postedByName =
+    String(
+      product?.seller_name ||
+      product?.sellerName ||
+      product?.seller ||
+      ownerNameFromUsers,
+    ).trim() || "Marketplace seller";
+
+  return {
+    id,
+    name,
+    description:
+      String(product?.description || "").trim() || "Catalog product synced from backend inventory.",
+    price: priceValue,
+    originalPrice:
+      Number.isFinite(originalPriceValue) && originalPriceValue > priceValue
+        ? originalPriceValue
+        : null,
+    category: categoryName,
+    brand: String(product?.brand || "SwiftBuy").trim() || "SwiftBuy",
+    rating: Number(rating.toFixed(1)),
+    reviewCount,
+    images: [baseImage, secondaryImage],
+    inStock,
+    tags,
+    colors: [],
+    sizes: [],
+    stock,
+    postedByName,
+    createdAt: String(product?.created_at || new Date().toISOString()),
+  };
+}
+
+function applyStaticContentDefaults() {
+  syncArray(heroSlides, DEFAULT_HERO_SLIDES);
+  syncArray(homeBenefits, DEFAULT_HOME_BENEFITS);
+  syncArray(aiSuggestions, DEFAULT_AI_SUGGESTIONS);
+  syncArray(faqItems, DEFAULT_FAQ_ITEMS);
+  syncArray(contactCards, DEFAULT_CONTACT_CARDS);
+  syncArray(trustedBrands, DEFAULT_TRUSTED_BRANDS);
+
+  syncObject(siteContent, DEFAULT_SITE_CONTENT);
+  syncObject(homeContent, DEFAULT_HOME_CONTENT);
+  syncObject(aboutContent, DEFAULT_ABOUT_CONTENT);
+  syncObject(contactPageContent, DEFAULT_CONTACT_PAGE_CONTENT);
+  syncObject(faqPageContent, DEFAULT_FAQ_PAGE_CONTENT);
+  syncObject(orderConfirmationContent, DEFAULT_ORDER_CONFIRMATION_CONTENT);
+}
+
+function syncArray(target, nextValue) {
+  target.splice(0, target.length, ...(Array.isArray(nextValue) ? nextValue : []));
+}
+
+function syncObject(target, nextValue) {
+  Object.keys(target).forEach((key) => {
+    delete target[key];
+  });
+  Object.assign(target, nextValue && typeof nextValue === "object" ? nextValue : {});
+}
+
+function createEmptySiteContent() {
+  return {
+    promoBar: "",
+    newsletter: {
+      kicker: "",
+      title: "",
+      description: "",
+    },
+    footer: {
+      description: "",
+      contactPoints: [],
+      quickLinks: [],
+      supportLinks: [],
+      socialLinks: [],
+      paymentMethods: [],
+    },
+  };
+}
+
+function createEmptyHomeContent() {
+  return {
+    flashSale: {
+      kicker: "",
+      title: "",
+      ctaHref: "/products",
+      ctaLabel: "",
+    },
+    story: {
+      image: "",
+      stats: [],
+      kicker: "",
+      title: "",
+      lead: "",
+      featureList: [],
+      ctaHref: "/about",
+      ctaLabel: "",
+    },
+    promo: {
+      image: "",
+      chip: "",
+      title: "",
+      description: "",
+      ctaHref: "/products",
+      ctaLabel: "",
+    },
+    trustedBrandsLabel: "",
+    ecoBanner: {
+      title: "",
+      description: "",
+      ctaHref: "/about",
+      ctaLabel: "",
+    },
+  };
+}
+
+function createEmptyAboutContent() {
+  return {
+    hero: {
+      kicker: "",
+      title: "",
+      description: "",
+    },
+    story: {
+      title: "",
+      lead: "",
+      body: "",
+      image: "",
+    },
+    stats: [],
+    cta: {
+      title: "",
+      description: "",
+      label: "",
+      href: "/contact",
+    },
+  };
+}
+
+function createEmptyContactPageContent() {
+  return {
+    hero: {
+      kicker: "",
+      title: "",
+      description: "",
+    },
+    form: {
+      title: "",
+      description: "",
+      submitLabel: "",
+    },
+  };
+}
+
+function createEmptyFaqPageContent() {
+  return {
+    hero: {
+      kicker: "",
+      title: "",
+      description: "",
+    },
+    support: {
+      title: "",
+      description: "",
+      label: "",
+      href: "/contact",
+    },
+  };
+}
+
+function createEmptyOrderConfirmationContent() {
+  return {
+    kicker: "",
+    title: "",
+    description: "",
+    steps: [],
+    primaryLabel: "",
+    primaryHref: "/order-history",
+    secondaryLabel: "",
+    secondaryHref: "/",
+  };
+}
+
+function createEmptySellerContent() {
+  return {
+    dashboard: {
+      stats: [],
+      recentOrders: [],
+    },
+    products: [],
+    orders: [],
+    analytics: {
+      stats: [],
+      revenueMonths: [],
+      channelMix: [],
+      topProducts: [],
+      highlight: {
+        title: "",
+        description: "",
+      },
+      nextSteps: [],
+    },
+    settings: {
+      storeEmail: "",
+      supportPhone: "",
+      currency: "GHS",
+      payoutSchedule: "",
+      shippingLeadTime: "",
+      returnWindow: 30,
+      orderAlerts: "",
+      lowStockAlerts: "",
+      marketingEmails: "",
+      vacationMode: "",
+    },
+    notifications: [],
+    profile: {
+      sellerName: "",
+      email: "",
+      storeName: "",
+      phone: "",
+      badge: "",
+    },
+  };
+}
+
+function createEmptyAdminContent() {
+  return {
+    dashboard: {
+      stats: [],
+      salesTrend: [],
+      ordersPerDay: [],
+      topCategories: [],
+      recentActivity: [],
+      recentOrders: [],
+    },
+    products: [],
+    users: [],
+    orders: [],
+    sellers: [],
+    analytics: {
+      summary: [],
+      dateRanges: [],
+      revenueTrend: [],
+      ordersGrowth: [],
+      userGrowth: [],
+      topProducts: [],
+    },
+    notifications: [],
+    settings: {
+      profile: {
+        name: "",
+        email: "",
+        role: "",
+        timezone: "",
+        lastLogin: "",
+      },
+      security: {
+        twoFactor: "",
+        sessionPolicy: "",
+        passwordUpdatedAt: "",
+      },
+      system: {
+        currency: "GHS",
+        moderationMode: "",
+        orderAlerts: "",
+        emailDigest: "",
+        autoApproveSellers: "",
+      },
+      appearance: {
+        theme: "dark",
+        density: "",
+        accentLabel: "",
+      },
+    },
+  };
+}

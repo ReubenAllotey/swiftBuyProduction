@@ -8,9 +8,9 @@ export function escapeHtml(value) {
 }
 
 export function money(value) {
-  return new Intl.NumberFormat("en-US", {
+  return new Intl.NumberFormat("en-GH", {
     style: "currency",
-    currency: "USD",
+    currency: "GHS",
   }).format(value);
 }
 

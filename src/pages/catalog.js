@@ -115,6 +115,10 @@ export function renderProductDetailPage(productId) {
     return renderNotFoundPage();
   }
 
+  const storeLabel = getProductStoreLabel(product);
+  const postedByLabel = getProductPostedByLabel(product);
+  const stockStatus = getProductStockStatus(product);
+
   return `
     <section class="container section section--tight">
       <nav class="breadcrumbs" aria-label="Breadcrumb">
@@ -168,6 +172,23 @@ export function renderProductDetailPage(productId) {
             ${product.originalPrice ? `<span>${money(product.originalPrice)}</span>` : ""}
           </div>
           <p class="lead-copy">${escapeHtml(product.description)}</p>
+          <div class="detail-meta-grid">
+            <article class="detail-meta-card">
+              <span class="detail-meta-card__eyebrow">Store</span>
+              <strong>${escapeHtml(storeLabel)}</strong>
+              <p>${escapeHtml(`Official ${product.brand} marketplace partner.`)}</p>
+            </article>
+            <article class="detail-meta-card">
+              <span class="detail-meta-card__eyebrow">Posted by</span>
+              <strong>${escapeHtml(postedByLabel)}</strong>
+              <p>Seller account that listed this product.</p>
+            </article>
+            <article class="detail-meta-card detail-meta-card--${stockStatus.tone}">
+              <span class="detail-meta-card__eyebrow">Stock status</span>
+              <strong>${escapeHtml(stockStatus.label)}</strong>
+              <p>${escapeHtml(stockStatus.detail)}</p>
+            </article>
+          </div>
 
           ${
             product.colors?.length
@@ -248,4 +269,52 @@ function renderVariantGroup(label, field, values) {
 function getArrayParam(params, key) {
   const value = params.get(key);
   return value ? value.split(",").filter(Boolean) : [];
+}
+
+function getProductStoreLabel(product) {
+  return `${product.brand} Store`;
+}
+
+function getProductPostedByLabel(product) {
+  return String(product?.postedByName || "").trim() || "Marketplace seller";
+}
+
+function getProductStockStatus(product) {
+  const stock = Number(product.stock);
+
+  if (Number.isFinite(stock)) {
+    if (stock <= 0) {
+      return {
+        label: "Out of stock",
+        detail: "This item is currently unavailable.",
+        tone: "danger",
+      };
+    }
+    if (stock <= 5) {
+      return {
+        label: "Low stock",
+        detail: `Only ${stock} item${stock === 1 ? "" : "s"} left.`,
+        tone: "warning",
+      };
+    }
+    return {
+      label: "In stock",
+      detail: `${stock} item${stock === 1 ? "" : "s"} ready to ship.`,
+      tone: "success",
+    };
+  }
+
+  if (product.inStock === false) {
+    return {
+      label: "Out of stock",
+      detail: "Check back soon for a restock.",
+      tone: "danger",
+    };
+  }
+
+  return {
+    label: "In stock",
+    detail: "Available and ready for checkout.",
+    tone: "success",
+  };
 }

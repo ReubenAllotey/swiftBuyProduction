@@ -1,0 +1,2 @@
+id,user_id,store_name,store_description,store_image_url,earnings,total_products,total_orders_received,rating,is_verified,created_at,updated_at
+1,2,Tech Store,High-quality electronics at great prices,,0.00,0,0,0.00,true,2026-03-24 00:40:32.211182,2026-03-24 00:40:32.211182

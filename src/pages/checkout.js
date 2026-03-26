@@ -1,10 +1,20 @@
 import { icon } from "../icons.js";
+import {
+  getCheckoutPaymentSummary,
+  getMobileMoneyCountries,
+  getMobileMoneyDialCode,
+  getMobileMoneyProviderLabel,
+  getMobileMoneyProviders,
+  getPaymentGatewayLabel,
+  getPaymentMethodLabel,
+} from "../payments.js";
 import { ui } from "../state.js";
 import { getCartSubtotal, getDetailedCartItems } from "../store.js";
 import { escapeHtml, money } from "../utils.js";
 import { renderInputField } from "../components.js";
 
 export function renderCheckoutPage() {
+  const paymentMethod = normalizeCheckoutPaymentMethod(ui.checkout.paymentMethod);
   const cartItems = getDetailedCartItems();
   if (!cartItems.length) {
     return `
@@ -68,6 +78,10 @@ export function renderCheckoutPage() {
             <span>Total</span>
             <strong>${money(total)}</strong>
           </div>
+          <div class="payment-trust-note">
+            <strong>${escapeHtml(getPaymentMethodLabel(paymentMethod))}</strong>
+            <p>${escapeHtml(getPaymentGatewayLabel(paymentMethod))}</p>
+          </div>
         </aside>
       </div>
     </section>
@@ -113,7 +127,18 @@ function renderCheckoutShippingStep() {
 }
 
 function renderCheckoutPaymentStep() {
-  const card = ui.checkout.card;
+  const paymentMethod = normalizeCheckoutPaymentMethod(ui.checkout.paymentMethod);
+  const mobileMoney = ui.checkout.mobileMoney || { country: "GH", provider: "mtn-momo", phoneNumber: "" };
+  const countries = getMobileMoneyCountries();
+  const selectedCountry = countries.some((country) => country.code === mobileMoney.country)
+    ? mobileMoney.country
+    : "GH";
+  const providers = getMobileMoneyProviders(selectedCountry);
+  const selectedProvider = providers.some((provider) => provider.value === mobileMoney.provider)
+    ? mobileMoney.provider
+    : providers[0]?.value || "";
+  const dialCode = getMobileMoneyDialCode(selectedCountry);
+
   return `
     <section class="panel-card">
       <div class="panel-card__header">
@@ -124,23 +149,80 @@ function renderCheckoutPaymentStep() {
         </div>
       </div>
       <form data-form="checkout-payment" class="form-grid">
-        <label class="radio-card">
-          <input type="radio" name="paymentMethod" value="card" ${ui.checkout.paymentMethod === "card" ? "checked" : ""} data-checkout-field="paymentMethod" />
-          <span>${icon("creditCard", "icon tiny-icon")} Credit or debit card</span>
-        </label>
-        <label class="radio-card">
-          <input type="radio" name="paymentMethod" value="paypal" ${ui.checkout.paymentMethod === "paypal" ? "checked" : ""} data-checkout-field="paymentMethod" />
-          <span>PayPal</span>
-        </label>
+        <div class="checkout-payment-methods form-field--wide">
+          ${renderPaymentMethodOption("card", "Card payment", icon("creditCard", "icon tiny-icon"), ["Visa", "Mastercard"], paymentMethod)}
+          ${renderPaymentMethodOption("mobileMoney", "Mobile Money", icon("phone", "icon tiny-icon"), ["MoMo", "Cash"], paymentMethod)}
+        </div>
+        <div class="payment-gateway-card form-field--wide">
+          <span class="payment-gateway-card__chip">${escapeHtml(getPaymentGatewayLabel(paymentMethod))}</span>
+          <p>
+            Card payments use Stripe Checkout and Mobile Money uses Paystack hosted checkout.
+          </p>
+        </div>
         ${
-          ui.checkout.paymentMethod === "card"
+          paymentMethod === "card"
             ? `
-              ${renderInputField("Card number", "card.cardNumber", card.cardNumber, true, "text", true)}
-              ${renderInputField("Cardholder name", "card.cardName", card.cardName, true)}
-              ${renderInputField("Expiry date", "card.expiry", card.expiry, true)}
-              ${renderInputField("CVV", "card.cvv", card.cvv, true)}
+              <div class="payment-gateway-card form-field--wide">
+                <span class="payment-gateway-card__chip">Stripe hosted checkout</span>
+                <p>Click <strong>Review order</strong>, then <strong>Pay</strong> to continue to Stripe and enter your card details securely.</p>
+              </div>
             `
-            : ""
+            : paymentMethod === "mobileMoney"
+              ? `
+                <div class="payment-gateway-card form-field--wide">
+                  <span class="payment-gateway-card__chip">Paystack hosted checkout</span>
+                  <p>Click <strong>Review order</strong>, then <strong>Pay</strong> to continue to Paystack and approve your Mobile Money payment.</p>
+                </div>
+                <label class="form-field">
+                  <span>Country *</span>
+                  <select name="mobileMoneyCountry" data-checkout-field="mobileMoney.country" required>
+                    ${countries
+                      .map(
+                        (country) => `
+                          <option value="${country.code}" ${country.code === selectedCountry ? "selected" : ""}>
+                            ${escapeHtml(country.name)} (${escapeHtml(country.dialCode)})
+                          </option>
+                        `,
+                      )
+                      .join("")}
+                  </select>
+                </label>
+                <label class="form-field">
+                  <span>Provider *</span>
+                  <select name="mobileMoneyProvider" data-checkout-field="mobileMoney.provider" required>
+                    ${providers
+                      .map(
+                        (provider) => `
+                          <option value="${provider.value}" ${provider.value === selectedProvider ? "selected" : ""}>
+                            ${escapeHtml(provider.label)}
+                          </option>
+                        `,
+                      )
+                      .join("")}
+                  </select>
+                </label>
+                <label class="form-field form-field--wide">
+                  <span>Mobile number *</span>
+                  <div class="input-prefix-wrap">
+                    <span class="input-prefix-wrap__prefix">${escapeHtml(dialCode)}</span>
+                    <input
+                      type="tel"
+                      name="mobileMoneyPhone"
+                      value="${escapeHtml(mobileMoney.phoneNumber || "")}"
+                      inputmode="numeric"
+                      placeholder="24 123 4567"
+                      data-checkout-field="mobileMoney.phoneNumber"
+                      required
+                    />
+                  </div>
+                </label>
+                <div class="payment-brand-strip form-field--wide" aria-label="Mobile money providers">
+                  <span class="payment-brand payment-brand--momo">MoMo</span>
+                  <span class="payment-brand payment-brand--cash">Cash</span>
+                  <span class="payment-brand payment-brand--provider">${escapeHtml(getMobileMoneyProviderLabel(selectedCountry, selectedProvider))}</span>
+                </div>
+              `
+              : ""
         }
         <div class="button-row button-row--split">
           <button type="button" class="button button--ghost" data-action="checkout-back">Back</button>
@@ -152,7 +234,15 @@ function renderCheckoutPaymentStep() {
 }
 
 function renderCheckoutReviewStep() {
+  const normalizedCheckout = {
+    ...ui.checkout,
+    paymentMethod: normalizeCheckoutPaymentMethod(ui.checkout.paymentMethod),
+  };
   const shipping = ui.checkout.shipping;
+  const subtotal = getCartSubtotal();
+  const shippingCost = 10;
+  const tax = subtotal * 0.08;
+  const total = subtotal + shippingCost + tax;
   return `
     <section class="panel-card">
       <div class="panel-card__header">
@@ -175,13 +265,57 @@ function renderCheckoutReviewStep() {
         </section>
         <section>
           <h3>Payment</h3>
-          <p>${ui.checkout.paymentMethod === "card" ? `Card ending in ${escapeHtml(ui.checkout.card.cardNumber.slice(-4) || "0000")}` : "PayPal"}</p>
+          <p>${escapeHtml(getCheckoutPaymentSummary(normalizedCheckout))}</p>
+          <p>${escapeHtml(getPaymentGatewayLabel(normalizedCheckout.paymentMethod))}</p>
         </section>
+      </div>
+      ${
+        ui.checkout.paymentError
+          ? `
+            <div class="payment-error-note">
+              <strong>Payment issue</strong>
+              <p>${escapeHtml(ui.checkout.paymentError)}</p>
+            </div>
+          `
+          : ""
+      }
+      <div class="payment-review-card">
+        <strong>Amount to authorize</strong>
+        <p>${money(total)}</p>
       </div>
       <div class="button-row button-row--split">
         <button type="button" class="button button--ghost" data-action="checkout-back">Back</button>
-        <button type="button" class="button button--success" data-action="place-order">Place order</button>
+        <button
+          type="button"
+          class="button button--success"
+          data-action="place-order"
+          ${ui.checkout.paymentProcessing ? "disabled aria-disabled=\"true\"" : ""}
+        >
+          ${ui.checkout.paymentProcessing ? `${icon("clock", "icon tiny-icon")} Processing payment...` : `Pay ${money(total)}`}
+        </button>
       </div>
     </section>
   `;
+}
+
+function renderPaymentMethodOption(value, label, iconMarkup, brands = [], selectedMethod = "card") {
+  return `
+    <label class="radio-card radio-card--payment">
+      <input type="radio" name="paymentMethod" value="${value}" ${selectedMethod === value ? "checked" : ""} data-checkout-field="paymentMethod" />
+      <span class="radio-card__copy">
+        <span class="radio-card__title">${iconMarkup} ${escapeHtml(label)}</span>
+        ${
+          brands.length
+            ? `<span class="radio-card__brands">${brands
+                .map((brand) => `<span>${escapeHtml(brand)}</span>`)
+                .join("")}</span>`
+            : ""
+        }
+      </span>
+    </label>
+  `;
+}
+
+function normalizeCheckoutPaymentMethod(method) {
+  return method === "mobileMoney" || method === "card" ? method : "card";
 }

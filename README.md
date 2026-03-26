@@ -16,7 +16,7 @@ This project has been converted from a React frontend into a pure HTML, CSS, and
 - Product detail pages with variant selection
 - Cart and wishlist persistence with `localStorage`
 - Three-step checkout flow
-- Mock account, order history, contact, FAQ, and about pages
+- Backend API integration for catalog, orders, users, and seller/admin workflows
 - Light and dark theme toggle
 - Responsive header, footer, hero carousel, and mobile bottom navigation
 
@@ -34,3 +34,4 @@ npm run preview
 - The active app now runs from `src/main.js`.
 - The production build output is generated in `dist/`.
 - Some legacy React source files may still exist in `src/app/`, but they are no longer used by the build.
+- Configure `VITE_BACKEND_API_URL` (see `.env.example`) to point at your running backend service.
