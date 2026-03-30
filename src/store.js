@@ -129,6 +129,10 @@ export function persistListingView() {
   writeState("listingView", state.listingView);
 }
 
+export function persistCheckoutState() {
+  writeUiState("checkout", ui.checkout);
+}
+
 export function persistPasswordReset() {
   writeUiState("passwordReset", ui.passwordReset);
 }

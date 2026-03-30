@@ -37,7 +37,7 @@ export function renderLoginPage() {
         <div class="auth-card">
           <div class="auth-head">
             <span class="brand-mark brand-mark--large">${icon("zap", "icon brand-icon")}</span>
-            <h1>Welcome back</h1>
+            <h1>Sign in</h1>
             <p>Sign in to your SwiftBuy account.</p>
           </div>
           <form data-form="login" class="form-stack">
@@ -235,17 +235,25 @@ export function renderProfilePage() {
     profileUser.role === "seller" ||
     profileUser.role === "reseller" ||
     sellerProfile.products.length > 0;
+  const totalOrders = Array.isArray(state.orders)
+    ? state.orders.filter((order) => Number(order?.backendOrderId) > 0).length
+    : 0;
+  const wishlistTotal = Array.isArray(state.wishlist) ? state.wishlist.length : 0;
+  const sellerOrders = Array.isArray(sellerContent.orders) ? sellerContent.orders.length : 0;
 
   return `
     <section class="container section section--bottom">
-      <div class="profile-shell">
+      <div class="profile-shell profile-shell--professional">
         <section class="profile-card profile-card--identity">
           <div class="profile-identity">
             <span class="profile-avatar">${escapeHtml(initials)}</span>
             <div class="profile-identity__copy">
               <h1>${escapeHtml(profileUser.name || "SwiftBuy Member")}</h1>
               <p class="profile-identity__username">@${escapeHtml(username)}</p>
-              <span class="profile-tag">${escapeHtml(roleLabel)}</span>
+              <div class="profile-identity__badges">
+                <span class="profile-tag">${escapeHtml(roleLabel)}</span>
+                <span class="profile-chip">Verified member</span>
+              </div>
             </div>
           </div>
           <div class="profile-contact-list">
@@ -254,11 +262,29 @@ export function renderProfilePage() {
           </div>
         </section>
 
+        <section class="profile-status-grid">
+          <article class="profile-status-card">
+            <span class="profile-status-card__icon">${icon("bag")}</span>
+            <strong>${totalOrders}</strong>
+            <span>Total orders placed</span>
+          </article>
+          <article class="profile-status-card">
+            <span class="profile-status-card__icon">${icon("heart")}</span>
+            <strong>${wishlistTotal}</strong>
+            <span>Items in wishlist</span>
+          </article>
+          <article class="profile-status-card">
+            <span class="profile-status-card__icon">${icon(showSellerWorkspace ? "package" : "shield")}</span>
+            <strong>${showSellerWorkspace ? sellerProfile.products.length : "Active"}</strong>
+            <span>${showSellerWorkspace ? `${sellerOrders} seller orders tracked` : "Secure account status"}</span>
+          </article>
+        </section>
+
         <section class="profile-card profile-card--edit">
           <div class="profile-section__head">
             <div>
-              <h2>Account details</h2>
-              <p>Update your personal information used in checkout and account pages.</p>
+              <h2>Profile details</h2>
+              <p>Maintain accurate account information for checkout, communication, and seller tools.</p>
             </div>
           </div>
           <form data-form="account-profile" class="form-grid">
@@ -287,52 +313,41 @@ export function renderProfilePage() {
         ${
           showSellerWorkspace
             ? `
-              <section class="profile-section">
+              <section class="profile-card">
                 <div class="profile-section__head">
                   <div>
-                    <h2>Reseller dashboard</h2>
-                    <p>Manage goods, orders, analytics, notifications, and settings from one place.</p>
+                    <h2>Seller workspace</h2>
+                    <p>Manage catalog listings and orders with a cleaner workflow.</p>
                   </div>
                 </div>
-                <div class="profile-tile-grid profile-tile-grid--three">
-                  ${renderProfileTile({
-                    href: "/seller-dashboard",
-                    iconName: "grid",
-                    title: "Reseller Dashboard",
-                    meta: "Overview",
-                    description: "Open reseller insights and shortcuts.",
-                  })}
+                <div class="profile-tile-grid profile-tile-grid--two">
                   ${renderProfileTile({
                     href: "/seller-products",
                     iconName: "package",
-                    title: "Manage Goods",
-                    meta: `${sellerProfile.products.length} listed`,
-                    description: "Add, upload, edit, and delete products.",
+                    title: "Manage Listings",
+                    meta: `${sellerProfile.products.length} active`,
+                    description: "Update product details, inventory, and pricing.",
                   })}
                   ${renderProfileTile({
-                    href: "/add-product",
-                    iconName: "plus",
-                    title: "Upload Goods",
-                    meta: "New listing",
-                    description: "Create another product with image upload.",
+                    href: "/seller-orders",
+                    iconName: "bag",
+                    title: "Seller Orders",
+                    meta: `${sellerOrders} tracked`,
+                    description: "Review status, totals, and customer order flow.",
                   })}
-                </div>
-                <div class="button-row">
-                  <a href="/seller-dashboard" class="button button--primary">Open Reseller Dashboard</a>
                 </div>
               </section>
             `
             : `
-              <section class="profile-sell-card">
-                <div>
-                  <p class="section-kicker">Start reselling</p>
-                  <h2>List your product and earn money</h2>
-                  <p>Publish your first listing to unlock reseller tools in your profile.</p>
+              <section class="profile-card profile-card--sell">
+                <div class="profile-section__head">
+                  <div>
+                    <h2>Start selling on SwiftBuy</h2>
+                    <p>Create your first listing and unlock full seller workspace access.</p>
+                  </div>
                 </div>
-                <div class="profile-sell-card__actions">
-                  <a href="/seller-dashboard" class="button button--ghost">Reseller Dashboard</a>
-                  <a href="/add-product" class="button button--light">Sell a Product</a>
-                  <span>Create product / Upload images / Publish</span>
+                <div class="button-row">
+                  <a href="/add-product" class="button button--primary">Create first listing</a>
                 </div>
               </section>
             `
@@ -342,11 +357,11 @@ export function renderProfilePage() {
           <div class="profile-section__head">
             <div>
               <h2>Sign out</h2>
-              <p>End your current session and return to the login screen.</p>
+              <p>End this session on the current device.</p>
             </div>
           </div>
           <div class="button-row">
-            <button type="button" class="button button--danger" data-action="logout">Sign out from SwiftBuy</button>
+            <button type="button" class="button button--danger" data-action="logout">Sign out</button>
           </div>
         </section>
       </div>
@@ -515,6 +530,9 @@ export function renderAboutPage() {
 }
 
 export function renderContactPage() {
+  const contactName = escapeHtml(String(state.user?.name || "").trim());
+  const contactEmail = escapeHtml(String(state.user?.email || "").trim().toLowerCase());
+
   return `
     <section class="container section section--tight">
       <div class="page-hero page-hero--center">
@@ -547,11 +565,11 @@ export function renderContactPage() {
         <form data-form="contact" class="form-grid">
           <label class="form-field">
             <span>Name</span>
-            <input type="text" name="name" minlength="2" required />
+            <input type="text" name="name" minlength="2" value="${contactName}" required />
           </label>
           <label class="form-field">
             <span>Email</span>
-            <input type="email" name="email" required />
+            <input type="email" name="email" value="${contactEmail}" required />
           </label>
           <label class="form-field form-field--wide">
             <span>Subject</span>

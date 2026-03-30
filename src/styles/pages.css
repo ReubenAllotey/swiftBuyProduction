@@ -12,6 +12,15 @@
   gap: 1rem;
 }
 
+.catalog-search-shell {
+  margin-bottom: 1.25rem;
+}
+
+.catalog-search {
+  width: 100%;
+  max-width: none;
+}
+
 .catalog-toolbar,
 .sort-control,
 .view-toggle,
@@ -103,6 +112,11 @@
 .contact-grid {
   display: grid;
   gap: 1rem;
+}
+
+.contact-grid {
+  max-width: 64rem;
+  margin: 0 auto 1.5rem;
 }
 
 .filter-scroll,
@@ -1025,6 +1039,10 @@
   gap: 1.2rem;
 }
 
+.profile-shell--professional {
+  gap: 1.15rem;
+}
+
 .profile-card--edit {
   display: grid;
   gap: 1.25rem;
@@ -1056,6 +1074,12 @@
   margin: 0;
 }
 
+.profile-identity__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
 .profile-identity__username {
   color: var(--primary);
   font-weight: 700;
@@ -1064,6 +1088,13 @@
 .profile-contact-list {
   gap: 0.35rem;
   color: var(--text-soft);
+}
+
+.profile-contact-list p {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0;
 }
 
 .profile-section__head {
@@ -1098,6 +1129,18 @@
   border-radius: 999px;
   background: var(--primary-soft);
   color: var(--primary);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.profile-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.45rem 0.72rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-soft);
   font-size: 0.8rem;
   font-weight: 700;
 }
@@ -1176,6 +1219,16 @@
 .profile-tile--danger .profile-tile__icon {
   background: rgba(230, 62, 103, 0.12);
   color: var(--danger);
+}
+
+.profile-card--sell {
+  background:
+    radial-gradient(circle at top right, rgba(11, 102, 255, 0.12), transparent 35%),
+    var(--panel);
+}
+
+.profile-card--danger {
+  border-color: rgba(230, 62, 103, 0.2);
 }
 
 .profile-sell-card {
@@ -1395,6 +1448,10 @@
 
 .workspace-list--compact {
   gap: 1rem;
+}
+
+.workspace-order-details__back {
+  margin-top: 1.1rem;
 }
 
 .workspace-list--seller-products {

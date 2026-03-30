@@ -12,6 +12,7 @@ import {
   getCartSubtotal,
   getDetailedCartItems,
   persistListingView,
+  persistCheckoutState,
   persistOrders,
   persistPasswordReset,
   persistSellerProfile,
@@ -81,6 +82,7 @@ import {
   authRegisterRequest,
   createAuditLogEntry,
   createCheckoutOrderRecord,
+  createContactMessageRecord,
   createReviewRecord,
   createUserNotificationRecord,
   createSellerProductRecord,
@@ -100,6 +102,7 @@ import {
   syncSellerProfileRecord,
   syncWishlistStateRecords,
   updateSellerProductRecord,
+  uploadProductImageFromDataUrl,
   warmBackendEndpointConnections,
 } from "./api/crud.js";
 import {
@@ -119,6 +122,7 @@ const toastRegion = document.querySelector("#toast-region");
 const STRIPE_PENDING_CHECKOUT_KEY = "swiftbuy-stripe-pending-checkout";
 const PAYSTACK_PENDING_CHECKOUT_KEY = "swiftbuy-paystack-pending-checkout";
 const PUBLIC_ROUTE_PATTERNS = [
+  /^\/checkout(?:\/(shipping|payment|review))?$/,
   /^\/login$/,
   /^\/register$/,
   /^\/forgot-password$/,
@@ -175,6 +179,17 @@ const IMAGE_FALLBACK_SRC =
       '<text x="480" y="850" text-anchor="middle" font-family="Arial, sans-serif" font-size="48" fill="#647da3">Image unavailable</text>' +
     "</svg>",
   );
+const CHECKOUT_ROUTE_STEP_MAP = {
+  "/checkout": 1,
+  "/checkout/shipping": 1,
+  "/checkout/payment": 2,
+  "/checkout/review": 3,
+};
+const CHECKOUT_STEP_ROUTE_MAP = {
+  1: "/checkout/shipping",
+  2: "/checkout/payment",
+  3: "/checkout/review",
+};
 
 init();
 
@@ -219,11 +234,13 @@ async function init() {
 
 async function restoreAuthSession() {
   const storedUser = getStoredUser();
+  const previousUserKey = `${String(state.user?.id || "").trim()}::${String(state.user?.email || "").trim().toLowerCase()}`;
 
   if (!isAuthenticated()) {
     if (state.user) {
       state.user = null;
       persistUser();
+      resetBuyerOrderState();
     }
     return;
   }
@@ -236,6 +253,7 @@ async function restoreAuthSession() {
       if (state.user) {
         state.user = null;
         persistUser();
+        resetBuyerOrderState();
       }
       return;
     }
@@ -285,6 +303,11 @@ async function restoreAuthSession() {
     // Keep the verified auth session user even when profile enrichment fails.
   }
 
+  const currentUserKey = `${String(state.user?.id || "").trim()}::${String(state.user?.email || "").trim().toLowerCase()}`;
+  if (previousUserKey && previousUserKey !== "::" && previousUserKey !== currentUserKey) {
+    resetBuyerOrderState();
+  }
+
   persistUser();
 }
 
@@ -295,6 +318,9 @@ function matchRoute(pathname) {
     { name: "product", pattern: /^\/product\/([^/]+)$/, title: "Product Detail", render: ([id]) => renderProductDetailPage(id) },
     { name: "cart", pattern: /^\/cart$/, title: "Cart", render: () => renderCartPage() },
     { name: "checkout", pattern: /^\/checkout$/, title: "Checkout", render: () => renderCheckoutPage() },
+    { name: "checkout", pattern: /^\/checkout\/shipping$/, title: "Checkout - Shipping", render: () => renderCheckoutPage() },
+    { name: "checkout", pattern: /^\/checkout\/payment$/, title: "Checkout - Payment", render: () => renderCheckoutPage() },
+    { name: "checkout", pattern: /^\/checkout\/review$/, title: "Checkout - Review", render: () => renderCheckoutPage() },
     { name: "order-confirmation", pattern: /^\/order-confirmation$/, title: "Order Confirmed", render: () => renderOrderConfirmationPage() },
     { name: "login", pattern: /^\/login$/, title: "Sign In", render: () => renderLoginPage() },
     { name: "forgot-password", pattern: /^\/forgot-password$/, title: "Forgot Password", render: () => renderForgotPasswordPage() },
@@ -352,6 +378,13 @@ function render() {
   if (authRedirect && `${window.location.pathname}${window.location.search}` !== authRedirect) {
     window.history.replaceState({}, "", authRedirect);
   }
+
+  const checkoutRedirect = getCheckoutRedirectPath(window.location.pathname);
+  if (checkoutRedirect && window.location.pathname !== checkoutRedirect) {
+    window.history.replaceState({}, "", checkoutRedirect);
+  }
+
+  syncCheckoutStepFromPath(window.location.pathname);
 
   const route = matchRoute(window.location.pathname);
   document.title = `${route.title} | SwiftBuy`;
@@ -437,12 +470,72 @@ function clearPageEffects() {
 }
 
 function resetRouteUi() {
-  ui.mobileSearchOpen = false;
   ui.mobileFilterOpen = false;
   ui.modal = null;
-  if (window.location.pathname !== "/checkout") {
+  if (!isCheckoutPath(window.location.pathname)) {
     ui.checkout = createDefaultCheckoutState();
+    persistCheckoutState();
   }
+}
+
+function isCheckoutPath(pathname) {
+  return Object.prototype.hasOwnProperty.call(CHECKOUT_ROUTE_STEP_MAP, pathname);
+}
+
+function getCheckoutStepForPath(pathname) {
+  return CHECKOUT_ROUTE_STEP_MAP[pathname] || 1;
+}
+
+function getCheckoutPathForStep(step) {
+  return CHECKOUT_STEP_ROUTE_MAP[Number(step)] || CHECKOUT_STEP_ROUTE_MAP[1];
+}
+
+function syncCheckoutStepFromPath(pathname) {
+  if (!isCheckoutPath(pathname)) {
+    return;
+  }
+
+  ui.checkout.step = getCheckoutStepForPath(pathname);
+  persistCheckoutState();
+}
+
+function navigateCheckout(path, options = {}) {
+  persistCheckoutState();
+  try {
+    navigate(path, options);
+  } catch (error) {
+    console.error("Checkout navigation failed, falling back to full page load.", error);
+    window.location[options.replace ? "replace" : "assign"](path);
+  }
+}
+
+function getCheckoutRedirectPath(pathname) {
+  if (!isCheckoutPath(pathname)) {
+    return "";
+  }
+
+  if (!getDetailedCartItems().length) {
+    return "/cart";
+  }
+
+  if (pathname === "/checkout") {
+    return "/checkout/shipping";
+  }
+
+  if (pathname === "/checkout/payment" && !validateShippingStep()) {
+    return "/checkout/shipping";
+  }
+
+  if (pathname === "/checkout/review") {
+    if (!validateShippingStep()) {
+      return "/checkout/shipping";
+    }
+    if (!validateCheckoutPayment(ui.checkout).valid) {
+      return "/checkout/payment";
+    }
+  }
+
+  return "";
 }
 
 function startPasswordReset(email) {
@@ -582,7 +675,8 @@ function buildSellerProductRecord(apiProduct, fallback = {}) {
     inventoryStatus,
     imageUrl: String(apiProduct?.image_url || apiProduct?.imageUrl || fallback.imageUrl || "").trim(),
     secondaryImageUrl: String(
-      apiProduct?.secondary_image_url ||
+      apiProduct?.hover_image ||
+        apiProduct?.secondary_image_url ||
         apiProduct?.secondaryImageUrl ||
         fallback.secondaryImageUrl ||
         "",
@@ -703,31 +797,62 @@ function mapBackendOrderToHistoryItem(order) {
   };
 }
 
+function mapBackendSellerOrder(order) {
+  const createdAt = order?.created_at || new Date().toISOString();
+  const buyerName = String(order?.buyer_name || order?.customer_name || "").trim();
+  const buyerEmail = String(order?.buyer_email || "").trim();
+  const shippingName = String(String(order?.shipping_address || "").split(",")[0] || "").trim();
+  const lineItems = (Array.isArray(order?.items) ? order.items : []).map((item, index) => {
+    const quantity = Math.max(1, Math.floor(Number(item?.quantity) || 1));
+    const subtotal = Number(item?.subtotal);
+    const rawPrice = Number(item?.price);
+    const unitPrice =
+      Number.isFinite(rawPrice) && rawPrice > 0
+        ? rawPrice
+        : Number.isFinite(subtotal)
+          ? subtotal / quantity
+          : 0;
+
+    return {
+      name: String(item?.name || item?.product_name || "Marketplace item"),
+      quantity,
+      price: unitPrice,
+      sku: String(item?.sku || item?.product_id || `ITEM-${index + 1}`),
+    };
+  });
+  const lineItemCount = lineItems.reduce((sum, item) => sum + Number(item.quantity || 1), 0);
+  const productNames = (Array.isArray(order?.product_names) ? order.product_names : [])
+    .map((entry) => String(entry || "").trim())
+    .filter(Boolean);
+
+  return {
+    id: String(order?.order_number || order?.id || ""),
+    backendOrderId: Number(order?.id) || null,
+    date: new Date(createdAt).toISOString().slice(0, 10),
+    status: String(order?.status || "Pending"),
+    subtotal: Number(order?.subtotal || 0),
+    shippingFee: Number(order?.shipping_cost || 0),
+    tax: Number(order?.tax || 0),
+    total: Number(order?.total || 0),
+    customer: buyerName || shippingName || "Marketplace customer",
+    email: buyerEmail,
+    paymentMethod: String(order?.notes || "Card payment"),
+    quantity: Number(order?.items_count || order?.quantity || lineItemCount || 1),
+    itemsCount: Number(order?.items_count || order?.quantity || lineItemCount || 1),
+    productName: String(order?.product_name || productNames[0] || lineItems[0]?.name || "Order items"),
+    productNames,
+    shippingAddress: String(order?.shipping_address || ""),
+    trackingNumber: String(order?.tracking_number || ""),
+    items: lineItems,
+  };
+}
+
 function mergeOrdersIntoState(incomingOrders = []) {
-  if (!incomingOrders.length) {
-    return;
-  }
+  const nextOrders = (Array.isArray(incomingOrders) ? incomingOrders : []).filter((order) =>
+    Number(order?.backendOrderId) > 0,
+  );
 
-  const nextByKey = new Map();
-  state.orders.forEach((order) => {
-    const key = String(order?.backendOrderId || order?.id || "");
-    if (key) {
-      nextByKey.set(key, order);
-    }
-  });
-
-  incomingOrders.forEach((order) => {
-    const key = String(order?.backendOrderId || order?.id || "");
-    if (!key) {
-      return;
-    }
-    nextByKey.set(key, {
-      ...nextByKey.get(key),
-      ...order,
-    });
-  });
-
-  state.orders = [...nextByKey.values()].sort((left, right) => {
+  state.orders = [...nextOrders].sort((left, right) => {
     const leftTime = Date.parse(String(left?.date || "")) || 0;
     const rightTime = Date.parse(String(right?.date || "")) || 0;
     return rightTime - leftTime;
@@ -742,6 +867,7 @@ function resolveCategoryNameFromId(categoryId) {
 
 async function syncBuyerOrdersFromBackend() {
   if (!state.user?.email) {
+    resetBuyerOrderState();
     return;
   }
 
@@ -758,6 +884,7 @@ async function syncBuyerOrdersFromBackend() {
     mergeOrdersIntoState(mapped);
   } catch (error) {
     console.warn("Buyer order sync failed.", error);
+    resetBuyerOrderState();
   }
 }
 
@@ -785,55 +912,70 @@ async function syncSellerWorkspaceFromBackend() {
       productFetchResult.status === "fulfilled" ? productFetchResult.value : null;
     const orderResult =
       orderFetchResult.status === "fulfilled" ? orderFetchResult.value : null;
+    const nextSyncState = {
+      ...(sellerContent.sync || {}),
+      productsError: "",
+      ordersError: "",
+    };
 
     if (productFetchResult.status === "rejected") {
       console.warn("Seller product sync failed.", productFetchResult.reason);
+      nextSyncState.productsError = describeSellerWorkspaceSyncError(
+        productFetchResult.reason,
+        "Seller products",
+      );
     }
     if (orderFetchResult.status === "rejected") {
       console.warn("Seller order sync failed.", orderFetchResult.reason);
+      nextSyncState.ordersError = describeSellerWorkspaceSyncError(
+        orderFetchResult.reason,
+        "Seller orders",
+      );
     }
 
-    if (productResult?.user?.id) {
+    if (productResult?.user?.id || orderResult?.user?.id) {
       state.user = {
         ...state.user,
-        id: productResult.user.id,
+        id: productResult?.user?.id || orderResult?.user?.id,
       };
       persistUser();
     }
 
-    const backendProducts = (productResult?.products || []).map((product) =>
-      buildSellerProductRecord(product, {
-        id: String(product?.id || `seller-${Date.now()}`),
-        category: resolveCategoryNameFromId(product?.category_id),
-        sellerName: sellerContent.profile?.sellerName || state.user?.name || "SwiftBuy Seller",
-        sellerEmail: sellerContent.profile?.email || state.user?.email || "",
-        sellerStoreName: sellerContent.profile?.storeName || "",
-      }),
-    );
+    if (productResult) {
+      const backendProducts = (productResult.products || []).map((product) =>
+        buildSellerProductRecord(product, {
+          id: String(product?.id || `seller-${Date.now()}`),
+          category: resolveCategoryNameFromId(product?.category_id),
+          sellerName: sellerContent.profile?.sellerName || state.user?.name || "SwiftBuy Seller",
+          sellerEmail: sellerContent.profile?.email || state.user?.email || "",
+          sellerStoreName: sellerContent.profile?.storeName || "",
+        }),
+      );
 
-    const localOnlyProducts = (state.seller.products || []).filter((product) => !isNumericId(product?.id));
-    state.seller.products = [...backendProducts, ...localOnlyProducts];
-    state.seller.ownerEmail = state.user?.email || state.seller.ownerEmail;
-    persistSellerProfile();
+      const localOnlyProducts = (state.seller.products || []).filter((product) => !isNumericId(product?.id));
+      state.seller.products = [...backendProducts, ...localOnlyProducts];
+      state.seller.ownerEmail = state.user?.email || state.seller.ownerEmail;
+      persistSellerProfile();
+    }
 
-    sellerContent.orders = (orderResult?.orders || []).map((order) => ({
-      id: String(order?.order_number || order?.id || ""),
-      backendOrderId: Number(order?.id) || null,
-      date: new Date(order?.created_at || new Date().toISOString()).toISOString().slice(0, 10),
-      status: String(order?.status || "Pending"),
-      total: Number(order?.total || 0),
-      customer: "Marketplace customer",
-      email: "",
-      paymentMethod: String(order?.notes || "Card payment"),
-      quantity: Number(order?.items_count || 1),
-      productName: "Order items",
-    }));
-    sellerContent.dashboard = {
-      ...(sellerContent.dashboard || {}),
-      recentOrders: sellerContent.orders.slice(0, 6),
-    };
+    if (orderResult) {
+      sellerContent.orders = (orderResult.orders || []).map(mapBackendSellerOrder);
+      sellerContent.dashboard = {
+        ...(sellerContent.dashboard || {}),
+        recentOrders: sellerContent.orders.slice(0, 6),
+      };
+    }
+
+    sellerContent.sync = nextSyncState;
   } catch (error) {
     console.warn("Seller workspace sync failed.", error);
+    sellerContent.sync = {
+      ...(sellerContent.sync || {}),
+      productsError:
+        sellerContent.sync?.productsError || describeSellerWorkspaceSyncError(error, "Seller products"),
+      ordersError:
+        sellerContent.sync?.ordersError || describeSellerWorkspaceSyncError(error, "Seller orders"),
+    };
   }
 }
 
@@ -1023,13 +1165,40 @@ async function syncSessionDataFromBackend() {
 }
 
 function clearUiSessionState() {
-  ui.mobileSearchOpen = false;
   ui.mobileFilterOpen = false;
   ui.promoCode = "";
   ui.modal = null;
   ui.checkout = createDefaultCheckoutState();
+  persistCheckoutState();
   ui.lastOrderId = null;
   clearPasswordReset();
+}
+
+function resetBuyerOrderState() {
+  state.orders = [];
+  persistOrders();
+  ui.lastOrderId = null;
+}
+
+function describeSellerWorkspaceSyncError(error, label = "Seller data") {
+  const status = Number(error?.status || 0);
+  const message = String(
+    error?.message ||
+      error?.payload?.message ||
+      error?.payload?.error?.message ||
+      error?.payload?.error ||
+      "",
+  ).trim();
+
+  if (status === 401 || status === 403) {
+    return "Your seller session is missing or expired. Sign out, sign back in, and reload this page.";
+  }
+
+  if (/failed to fetch|fetch failed|network|econnrefused|timed out|load failed/i.test(message)) {
+    return "The backend API could not be reached at http://localhost:5001. Start the backend server and reload this page.";
+  }
+
+  return message || `${label} could not be loaded right now.`;
 }
 
 function isPublicPath(pathname) {
@@ -1080,8 +1249,10 @@ function navigate(path, options = {}) {
   const { replace = false, scroll = true } = options;
   const requestedPath = path || "/";
   const nextPath = getAuthRedirectPathForPath(requestedPath) || requestedPath;
+  const currentPath = `${window.location.pathname}${window.location.search}`;
 
-  if (`${window.location.pathname}${window.location.search}` !== nextPath) {
+  if (currentPath !== nextPath) {
+    console.debug("[router] route transition", { from: currentPath, to: nextPath, replace });
     window.history[replace ? "replaceState" : "pushState"]({}, "", nextPath);
     resetRouteUi();
     render();
@@ -1622,7 +1793,8 @@ async function handleDocumentSubmit(event) {
       }
       await withFormLoading(form);
       ui.checkout.step = 2;
-      render();
+      persistCheckoutState();
+      navigateCheckout(getCheckoutPathForStep(2));
       return;
     case "checkout-payment":
       if (!validatePaymentStep()) {
@@ -1632,7 +1804,8 @@ async function handleDocumentSubmit(event) {
       await withFormLoading(form);
       ui.checkout.paymentError = "";
       ui.checkout.step = 3;
-      render();
+      persistCheckoutState();
+      navigateCheckout(getCheckoutPathForStep(3));
       return;
     case "login": {
       const email = String(formData.get("email") || "").trim();
@@ -1681,10 +1854,13 @@ async function handleDocumentSubmit(event) {
       };
 
       persistUser();
+      resetBuyerOrderState();
       clearPasswordReset();
       void Promise.allSettled([
+        syncBuyerOrdersFromBackend(),
         syncCartWithBackend(),
         syncWishlistWithBackend(),
+        syncNotificationsFromBackend(),
       ]);
 
       queueAuditEvent({
@@ -1694,7 +1870,7 @@ async function handleDocumentSubmit(event) {
         newValue: { email: state.user.email },
       });
 
-      showToast("Welcome back to SwiftBuy.", "success");
+      showToast("Signed in successfully.", "success");
       navigate(getPostAuthDestination());
       return;
     }
@@ -1840,6 +2016,13 @@ async function handleDocumentSubmit(event) {
       };
 
       persistUser();
+      resetBuyerOrderState();
+      void Promise.allSettled([
+        syncBuyerOrdersFromBackend(),
+        syncCartWithBackend(),
+        syncWishlistWithBackend(),
+        syncNotificationsFromBackend(),
+      ]);
 
       queueAuditEvent({
         action: "register",
@@ -1848,7 +2031,7 @@ async function handleDocumentSubmit(event) {
         newValue: { email: state.user.email },
       });
 
-      showToast("Account created successfully. Welcome to SwiftBuy!", "success");
+      showToast("Account created successfully.", "success");
       navigate(getPostAuthDestination());
       return;
     }
@@ -2077,7 +2260,36 @@ async function handleDocumentSubmit(event) {
       return;
     }
     case "contact": {
+      const name = String(formData.get("name") || "").trim();
+      const email = String(formData.get("email") || "").trim().toLowerCase();
+      const subject = String(formData.get("subject") || "").trim();
+      const message = String(formData.get("message") || "").trim();
+
+      if (!name || !email || !subject || !message) {
+        showToast("Please complete the required contact fields.", "error");
+        return;
+      }
+
       await withFormLoading(form);
+      let contactMessage = null;
+
+      try {
+        const result = await createContactMessageRecord({
+          name,
+          email,
+          subject,
+          message,
+        });
+        contactMessage = result?.message || null;
+      } catch (error) {
+        console.error("Failed to submit contact message.", error);
+        showToast(
+          String(error?.message || "").trim() || "Could not send your message right now.",
+          "error",
+        );
+        return;
+      }
+
       if (state.user?.email) {
         try {
           const userRecord = await ensureBackendUserIdentity();
@@ -2088,6 +2300,7 @@ async function handleDocumentSubmit(event) {
               type: "message",
               title: "Contact message sent",
               message: "Your support request was submitted successfully. The team will reply soon.",
+              relatedId: Number(contactMessage?.id) || null,
             });
           }
         } catch (error) {
@@ -2096,8 +2309,12 @@ async function handleDocumentSubmit(event) {
       }
       queueAuditEvent({
         action: "contact_submit",
-        tableName: "notifications",
-        recordId: null,
+        tableName: "contact_messages",
+        recordId: contactMessage?.id || null,
+        newValue: {
+          email,
+          subject,
+        },
       });
       showToast("Message sent. We will get back to you soon.", "success");
       form.reset();
@@ -2246,8 +2463,19 @@ async function handleDocumentSubmit(event) {
       let apiProductSynced = false;
       let syncedProductResult = null;
       let apiProductSyncError = "";
+      let resolvedListingPrimary = imageUrl;
+      let resolvedListingSecondary = secondaryImageUrl;
 
       try {
+        try {
+          const resolved = await resolveSellerListingImageUrls(imageUrl, secondaryImageUrl);
+          resolvedListingPrimary = resolved.imageUrl;
+          resolvedListingSecondary = resolved.secondaryImageUrl;
+        } catch (uploadError) {
+          showToast(String(uploadError?.message || "Could not upload product images."), "error");
+          return;
+        }
+
         syncedProductResult = await createSellerProductRecord({
           product: {
             name,
@@ -2257,8 +2485,8 @@ async function handleDocumentSubmit(event) {
             brand,
             stock,
             inventoryStatus,
-            imageUrl,
-            secondaryImageUrl,
+            imageUrl: resolvedListingPrimary,
+            secondaryImageUrl: resolvedListingSecondary,
             description,
           },
           user: {
@@ -2300,8 +2528,8 @@ async function handleDocumentSubmit(event) {
         brand,
         stock,
         inventoryStatus,
-        imageUrl,
-        secondaryImageUrl,
+        imageUrl: resolvedListingPrimary,
+        secondaryImageUrl: resolvedListingSecondary,
         description,
         sellerName,
         sellerEmail,
@@ -2384,9 +2612,20 @@ async function handleDocumentSubmit(event) {
       let apiProductSynced = false;
       let syncedProductResult = null;
       const attemptedApiSync = isNumericId(productId);
+      let resolvedListingImageUrl = imageUrl;
+      let resolvedListingSecondaryUrl = secondaryImageUrl;
 
       if (attemptedApiSync) {
         try {
+          try {
+            const resolved = await resolveSellerListingImageUrls(imageUrl, secondaryImageUrl);
+            resolvedListingImageUrl = resolved.imageUrl;
+            resolvedListingSecondaryUrl = resolved.secondaryImageUrl;
+          } catch (uploadError) {
+            showToast(String(uploadError?.message || "Could not upload product images."), "error");
+            return;
+          }
+
           syncedProductResult = await updateSellerProductRecord(productId, {
             product: {
               name,
@@ -2396,8 +2635,8 @@ async function handleDocumentSubmit(event) {
               brand,
               stock,
               inventoryStatus,
-              imageUrl,
-              secondaryImageUrl,
+              imageUrl: resolvedListingImageUrl,
+              secondaryImageUrl: resolvedListingSecondaryUrl,
               description,
             },
             user: state.user
@@ -2437,8 +2676,8 @@ async function handleDocumentSubmit(event) {
         brand,
         stock,
         inventoryStatus,
-        imageUrl,
-        secondaryImageUrl,
+        imageUrl: resolvedListingImageUrl,
+        secondaryImageUrl: resolvedListingSecondaryUrl,
         description,
         sellerName,
         sellerEmail,
@@ -2629,10 +2868,6 @@ async function handleAction(element) {
       toggleTheme();
       render();
       return;
-    case "toggle-mobile-search":
-      ui.mobileSearchOpen = !ui.mobileSearchOpen;
-      render();
-      return;
     case "hero-prev":
       ui.heroIndex = (ui.heroIndex - 1 + heroSlides.length) % heroSlides.length;
       syncHeroCarousel();
@@ -2806,11 +3041,44 @@ async function handleAction(element) {
       return;
     }
     case "go-checkout":
-      navigate("/checkout");
+      if (!getDetailedCartItems().length) {
+        showToast("Your cart is empty.", "error");
+        navigate("/cart");
+        return;
+      }
+      if (element instanceof HTMLButtonElement) {
+        if (element.disabled) {
+          return;
+        }
+        element.disabled = true;
+        element.setAttribute("aria-disabled", "true");
+      }
+      ui.checkout.step = 1;
+      ui.checkout.paymentError = "";
+      ui.checkout.paymentProcessing = false;
+      persistCheckoutState();
+      navigateCheckout(getCheckoutPathForStep(1));
       return;
     case "checkout-back":
-      ui.checkout.step = Math.max(1, ui.checkout.step - 1);
-      render();
+      if (window.location.pathname === "/checkout/review") {
+        ui.checkout.step = 2;
+        persistCheckoutState();
+        navigateCheckout("/checkout/payment");
+        return;
+      }
+      if (window.location.pathname === "/checkout/payment") {
+        ui.checkout.step = 1;
+        persistCheckoutState();
+        navigateCheckout("/checkout/shipping");
+        return;
+      }
+      if (window.location.pathname === "/checkout/shipping" || window.location.pathname === "/checkout") {
+        navigate("/cart");
+        return;
+      }
+      ui.checkout.step = Math.max(1, Number(ui.checkout.step || 1) - 1);
+      persistCheckoutState();
+      navigateCheckout(getCheckoutPathForStep(ui.checkout.step));
       return;
     case "place-order":
       void placeOrder();
@@ -2865,6 +3133,7 @@ async function handleAction(element) {
       });
       state.user = null;
       persistUser();
+      resetBuyerOrderState();
       clearUiSessionState();
       showToast("You have been logged out.", "info");
       navigate("/login", { replace: true });
@@ -3090,6 +3359,7 @@ function setCheckoutValue(path, value) {
     ui.checkout.paymentError = "";
   }
 
+  persistCheckoutState();
   return normalizedValue;
 }
 
@@ -3255,6 +3525,18 @@ function readFileAsDataUrl(file) {
   });
 }
 
+async function resolveSellerListingImageUrls(primary, secondary) {
+  let imageUrl = String(primary || "").trim();
+  let secondaryImageUrl = String(secondary || "").trim();
+  if (imageUrl.startsWith("data:")) {
+    imageUrl = await uploadProductImageFromDataUrl(imageUrl);
+  }
+  if (secondaryImageUrl.startsWith("data:")) {
+    secondaryImageUrl = await uploadProductImageFromDataUrl(secondaryImageUrl);
+  }
+  return { imageUrl, secondaryImageUrl };
+}
+
 function setImagePreviewSource(previewImage, source) {
   if (!(previewImage instanceof HTMLImageElement)) {
     return;
@@ -3293,6 +3575,7 @@ function validateShippingStep() {
 function validatePaymentStep() {
   const result = validateCheckoutPayment(ui.checkout);
   ui.checkout.paymentError = result.valid ? "" : result.message;
+  persistCheckoutState();
   return result.valid;
 }
 
@@ -3595,6 +3878,7 @@ async function finalizePlacedOrder({
   state.orders = [order, ...state.orders];
   ui.lastOrderId = order.id;
   ui.checkout = createDefaultCheckoutState();
+  persistCheckoutState();
   ui.promoCode = "";
   clearCart();
   persistOrders();
@@ -3653,7 +3937,7 @@ async function startStripeCheckout({
   total = 0,
 } = {}) {
   const successUrl = new URL(getInternalPath("/order-confirmation"), window.location.origin).toString();
-  const cancelUrl = new URL(getInternalPath("/checkout"), window.location.origin).toString();
+  const cancelUrl = new URL(getInternalPath("/checkout/shipping"), window.location.origin).toString();
 
   const stripeSession = await createStripeCheckoutSession({
     items: checkoutItems.map((item) => ({
@@ -3749,7 +4033,7 @@ async function finalizeStripeCheckoutFromReturn() {
   const pendingCheckout = readStripePendingCheckout();
   if (!pendingCheckout) {
     clearStripeSessionIdFromUrl();
-    showToast("Stripe payment returned, but local checkout data was missing.", "error");
+    showToast("Card payment returned, but local checkout data was missing.", "error");
     return;
   }
 
@@ -3758,7 +4042,7 @@ async function finalizeStripeCheckoutFromReturn() {
     if (String(stripeSession?.paymentStatus || "").toLowerCase() !== "paid") {
       clearStripeSessionIdFromUrl();
       clearStripePendingCheckout();
-      showToast("Stripe payment was not completed.", "error");
+      showToast("Card payment was not completed.", "error");
       return;
     }
 
@@ -3769,11 +4053,11 @@ async function finalizeStripeCheckoutFromReturn() {
       status: "Approved",
       method: "card",
       methodLabel: "Credit or debit card",
-      provider: "Stripe Checkout",
+      provider: "Card Checkout",
       amount: Number(pendingCheckout.total) || Number(stripeSession.amountTotal) || 0,
       summary: stripeSession.customerEmail
-        ? `Stripe Checkout (${stripeSession.customerEmail})`
-        : "Stripe Checkout",
+        ? `Card Checkout (${stripeSession.customerEmail})`
+        : "Card Checkout",
       processedAt: new Date().toISOString(),
     };
 
@@ -3793,7 +4077,7 @@ async function finalizeStripeCheckoutFromReturn() {
       tax: Number(pendingCheckout.tax) || 0,
       total: Number(pendingCheckout.total) || 0,
       shipping: pendingCheckout.shipping || {},
-      paymentSummary: "Stripe Checkout",
+      paymentSummary: "Card Checkout",
     });
 
     await finalizePlacedOrder({
@@ -3809,7 +4093,7 @@ async function finalizeStripeCheckoutFromReturn() {
     clearStripeSessionIdFromUrl();
   } catch (error) {
     console.error("Failed to finalize Stripe checkout.", error);
-    showToast("Could not verify Stripe payment. Please contact support with your payment reference.", "error");
+    showToast("Could not verify card payment. Please contact support with your payment reference.", "error");
   }
 }
 
@@ -3912,14 +4196,16 @@ async function placeOrder() {
   if (!validateShippingStep()) {
     showToast("Please complete the required shipping fields.", "error");
     ui.checkout.step = 1;
-    render();
+    persistCheckoutState();
+    navigateCheckout("/checkout/shipping");
     return;
   }
 
   if (!validatePaymentStep()) {
     showToast(ui.checkout.paymentError || "Please complete the required payment fields.", "error");
     ui.checkout.step = 2;
-    render();
+    persistCheckoutState();
+    navigateCheckout("/checkout/payment");
     return;
   }
 
@@ -3934,6 +4220,7 @@ async function placeOrder() {
 
   ui.checkout.paymentProcessing = true;
   ui.checkout.paymentError = "";
+  persistCheckoutState();
   render();
 
   try {
@@ -3987,6 +4274,7 @@ async function placeOrder() {
   } catch (error) {
     ui.checkout.paymentProcessing = false;
     ui.checkout.paymentError = error instanceof Error ? error.message : "Payment could not be completed.";
+    persistCheckoutState();
     showToast(ui.checkout.paymentError, "error");
     render();
   }

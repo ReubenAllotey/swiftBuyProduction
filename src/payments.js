@@ -78,7 +78,7 @@ const MOBILE_MONEY_COUNTRY_LOOKUP = new Map(
 const PAYMENT_METHODS = {
   card: {
     label: "Credit or debit card",
-    gateway: "Stripe Checkout",
+    gateway: "Secure hosted checkout",
   },
   applePay: {
     label: "Apple Pay",
@@ -86,7 +86,7 @@ const PAYMENT_METHODS = {
   },
   mobileMoney: {
     label: "Mobile Money",
-    gateway: "Paystack",
+    gateway: "Secure mobile wallet checkout",
   },
   paypal: {
     label: "PayPal",
@@ -279,7 +279,7 @@ export function getCheckoutPaymentSummary(checkout) {
     return `${provider} ${dialCode} ${maskPhone(phone)}`;
   }
 
-  return "Stripe Checkout (secure card entry)";
+  return "Card payment (secure hosted checkout)";
 }
 
 export function getStoredOrderPaymentSummary(order) {
@@ -408,7 +408,7 @@ export async function processMockPayment({ checkout, amount, email }) {
     methodLabel: getPaymentMethodLabel("card"),
     provider: getPaymentGatewayLabel("card"),
     amount,
-    summary: "Stripe Checkout (secure card entry)",
+    summary: "Card payment (secure hosted checkout)",
     processedAt: new Date().toISOString(),
   };
 }

@@ -17,6 +17,8 @@ import reviewsRouter from './routes/reviews.js';
 import cartRouter from './routes/cart.js';
 import wishlistRouter from './routes/wishlist.js';
 import auditLogRouter from './routes/auditLog.js';
+import uploadsRouter from './routes/uploads.js';
+import contactMessagesRouter from './routes/contactMessages.js';
 import { verifyToken } from './middleware/authMiddleware.js';
 
 dotenv.config();
@@ -47,6 +49,7 @@ const requireAuthForMutations = (req, res, next) => {
 app.use('/api/auth', authRouter);
 app.use('/api/stripe', stripeRouter);
 app.use('/api/paystack', paystackRouter);
+app.use('/api/uploads', verifyToken, uploadsRouter);
 app.use('/api/products', requireAuthForMutations, productsRouter);
 app.use('/api/categories', requireAuthForMutations, categoriesRouter);
 app.use('/api/users', verifyToken, usersRouter);
@@ -64,6 +67,8 @@ app.use('/api/notifications', verifyToken, notificationsRouter);
 app.use('/api/notification', verifyToken, notificationsRouter);
 app.use('/api/audit-log', verifyToken, auditLogRouter);
 app.use('/api/audit_log', verifyToken, auditLogRouter);
+app.use('/api/contact-messages', contactMessagesRouter);
+app.use('/api/contact_messages', contactMessagesRouter);
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {

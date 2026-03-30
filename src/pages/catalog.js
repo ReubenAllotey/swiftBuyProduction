@@ -57,6 +57,21 @@ export function renderProductsPage() {
         <h1>${escapeHtml(title)}</h1>
         <p>${filteredProducts.length} products found</p>
       </div>
+      <div class="catalog-search-shell">
+        <form class="header-search catalog-search" data-form="header-search">
+          <label class="header-search__field">
+            ${icon("search", "icon search-icon")}
+            <input
+              type="search"
+              name="search"
+              value="${escapeHtml(searchTerm)}"
+              placeholder="Search by product, brand, or category"
+              aria-label="Search products"
+            />
+          </label>
+          <button type="submit" class="header-search__submit">Search</button>
+        </form>
+      </div>
       <div class="catalog-layout">
         <aside class="filter-column desktop-only">
           ${renderFilterPanel({

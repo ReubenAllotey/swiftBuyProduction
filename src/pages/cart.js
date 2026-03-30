@@ -140,7 +140,9 @@ export function renderOrderHistoryPage() {
   const params = new URLSearchParams(window.location.search);
   const search = (params.get("q") || "").trim().toLowerCase();
   const status = (params.get("status") || "all").trim().toLowerCase();
-  const allOrders = [...state.orders].sort((a, b) => new Date(b.date) - new Date(a.date));
+  const allOrders = [...state.orders]
+    .filter((order) => Number(order?.backendOrderId) > 0)
+    .sort((a, b) => new Date(b.date) - new Date(a.date));
   const orders = allOrders.filter((order) => {
     const paymentSummary = getStoredOrderPaymentSummary(order).toLowerCase();
     const haystack = `${order.id} ${order.status} ${paymentSummary} ${order.date}`.toLowerCase();

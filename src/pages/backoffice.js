@@ -7,9 +7,26 @@ const DEFAULT_PRODUCT_IMAGE =
   "https://images.unsplash.com/photo-1512436991641-6745cdb1723f?w=800&h=800&fit=crop";
 const SELLER_PRODUCTS_PAGE_SIZE = 12;
 
+function renderWorkspaceErrorPanel(title, message) {
+  const normalizedMessage = String(message || "").trim();
+  if (!normalizedMessage) {
+    return "";
+  }
+
+  return `
+    <article class="workspace-panel workspace-empty">
+      <h2>${escapeHtml(title)}</h2>
+      <p>${escapeHtml(normalizedMessage)}</p>
+    </article>
+  `;
+}
+
 export function renderSellerDashboardPage() {
   const products = getSellerProducts();
   const orders = Array.isArray(sellerContent.orders) ? sellerContent.orders : [];
+  const sellerEmail = String(state.user?.email || sellerContent.profile?.email || "").trim().toLowerCase();
+  const productsError = String(sellerContent.sync?.productsError || "").trim();
+  const ordersError = String(sellerContent.sync?.ordersError || "").trim();
   const totalRevenue = orders.reduce((sum, order) => sum + Number(order.total || 0), 0);
   const averageOrderValue = orders.length ? totalRevenue / orders.length : 0;
   const lowStockCount = products.filter((item) => item.status === "Low stock").length;
@@ -83,7 +100,12 @@ export function renderSellerDashboardPage() {
                   .join("")
               : `
                 <article class="workspace-empty">
-                  <p>No goods listed yet. Add your first product to start tracking inventory.</p>
+                  <p>${escapeHtml(
+                    productsError ||
+                      (sellerEmail
+                        ? `No backend products are linked to ${sellerEmail} yet. Add your first product to start tracking inventory.`
+                        : "No goods listed yet. Add your first product to start tracking inventory."),
+                  )}</p>
                 </article>
               `}
           </div>
@@ -97,47 +119,53 @@ export function renderSellerDashboardPage() {
             <a href="/seller-orders" class="button button--ghost">View all orders</a>
           </div>
           <div class="workspace-list workspace-list--compact">
-            ${(sellerContent.dashboard?.recentOrders || [])
-              .slice(0, 5)
-              .map(
-                (order) => `
-                  <article class="workspace-order-row">
-                    <div>
-                      <strong>#${escapeHtml(order.id)}</strong>
-                      <p>${escapeHtml(order.customer)}</p>
-                    </div>
-                    <span class="status-pill ${getStatusPillClass(order.status)}">${escapeHtml(order.status)}</span>
-                    <div>
-                      <strong>${money(order.total)}</strong>
-                      <p>${escapeHtml(formatDate(order.date))}</p>
-                    </div>
-                    <a href="/order-details/${encodeURIComponent(order.id)}" class="button button--ghost">Open</a>
-                  </article>
-                `,
-              )
-              .join("")}
+            ${(sellerContent.dashboard?.recentOrders || []).length
+              ? (sellerContent.dashboard?.recentOrders || [])
+                  .slice(0, 5)
+                  .map(
+                    (order) => `
+                      <article class="workspace-order-row">
+                        <div>
+                          <strong>#${escapeHtml(order.id)}</strong>
+                          <p>${escapeHtml(order.customer)}</p>
+                        </div>
+                        <span class="status-pill ${getStatusPillClass(order.status)}">${escapeHtml(order.status)}</span>
+                        <div>
+                          <strong>${money(order.total)}</strong>
+                          <p>${escapeHtml(formatDate(order.date))}</p>
+                        </div>
+                        <a href="/order-details/${encodeURIComponent(order.id)}" class="button button--ghost">Open</a>
+                      </article>
+                    `,
+                  )
+                  .join("")
+              : `
+                <article class="workspace-empty">
+                  <p>${escapeHtml(
+                    ordersError ||
+                      (sellerEmail
+                        ? `No orders have been matched to products owned by ${sellerEmail} yet.`
+                        : "No seller orders are available yet."),
+                  )}</p>
+                </article>
+              `}
           </div>
         </article>
       </section>
     `,
     aside: `
-      <section class="workspace-panel workspace-panel--accent">
-        <span class="promo-chip">Quick action</span>
-        <h2>Launch a fresh listing</h2>
-        <p>Add new goods quickly, upload images, and keep your storefront active.</p>
-        <a href="/add-product" class="button button--light">Add goods</a>
-      </section>
       <section class="workspace-panel">
         <div class="workspace-panel__header">
           <div>
-            <h2>Store tips</h2>
-            <p>Small actions that improve seller performance.</p>
+            <h2>Operations focus</h2>
+            <p>Keep the storefront clean, current, and conversion-ready.</p>
           </div>
+          <a href="/add-product" class="button button--ghost">Add goods</a>
         </div>
         <div class="workspace-checklist">
-          ${renderWorkspaceChecklistItem("check", "Refresh low-stock products before they run out.")}
-          ${renderWorkspaceChecklistItem("sparkles", "Use clear product titles and polished images.")}
-          ${renderWorkspaceChecklistItem("clock", "Respond quickly to pending orders and updates.")}
+          ${renderWorkspaceChecklistItem("package", `${products.length} active product${products.length === 1 ? "" : "s"} in your catalog.`)}
+          ${renderWorkspaceChecklistItem("clock", `${pendingOrders} order${pendingOrders === 1 ? "" : "s"} waiting for action.`)}
+          ${renderWorkspaceChecklistItem("check", "Review low-stock items and refresh primary product photos.")}
         </div>
       </section>
     `,
@@ -150,6 +178,7 @@ export function renderSellerProductsPage() {
   const query = (params.get("q") || "").trim();
   const search = query.toLowerCase();
   const status = params.get("status") || "all";
+  const sellerEmail = String(state.user?.email || sellerContent.profile?.email || "").trim().toLowerCase();
   const requestedPage = getCurrentPage(params.get("page"));
   const allItems = getSellerProducts();
   const filteredItems = allItems.filter((product) => {
@@ -163,6 +192,7 @@ export function renderSellerProductsPage() {
   const rangeStart = pagination.total ? (pagination.page - 1) * SELLER_PRODUCTS_PAGE_SIZE + 1 : 0;
   const rangeEnd = pagination.total ? rangeStart + items.length - 1 : 0;
   const hasActiveFilters = Boolean(search) || status !== "all";
+  const productsError = String(sellerContent.sync?.productsError || "").trim();
 
   return renderWorkspacePage({
     scope: "seller",
@@ -187,6 +217,7 @@ export function renderSellerProductsPage() {
         ctaHref: "/add-product",
         ctaLabel: "Add goods",
       })}
+      ${renderWorkspaceErrorPanel("Seller products could not be fully loaded", productsError)}
       <section class="workspace-panel">
         <div class="workspace-panel__header">
           <div>
@@ -243,8 +274,14 @@ export function renderSellerProductsPage() {
                 .join("")
             : `
               <article class="workspace-panel workspace-empty">
-                <h2>No products found</h2>
-                <p>No products matched your current search and status filters.</p>
+                <h2>${allItems.length ? "No products found" : "No seller products yet"}</h2>
+                <p>${escapeHtml(
+                  allItems.length
+                    ? "No products matched your current search and status filters."
+                    : sellerEmail
+                      ? `No backend products are currently linked to ${sellerEmail}. Add a product with this account to start your seller catalog.`
+                      : "No seller products are available for this account yet.",
+                )}</p>
                 ${
                   hasActiveFilters
                     ? '<a href="/seller-products" class="button button--ghost">Clear filters</a>'
@@ -469,12 +506,15 @@ export function renderEditProductPage(productId) {
 
 export function renderSellerOrdersPage() {
   const params = new URLSearchParams(window.location.search);
-  const search = (params.get("q") || "").trim().toLowerCase();
+  const query = (params.get("q") || "").trim();
+  const search = query.toLowerCase();
   const status = params.get("status") || "all";
+  const sellerEmail = String(state.user?.email || sellerContent.profile?.email || "").trim().toLowerCase();
+  const ordersError = String(sellerContent.sync?.ordersError || "").trim();
   const orders = sellerContent.orders.filter((order) => {
     const haystack = `${order.id} ${order.customer} ${order.productName} ${order.email || ""}`.toLowerCase();
     const matchesSearch = !search || haystack.includes(search);
-    const matchesStatus = status === "all" || order.status.toLowerCase() === status;
+    const matchesStatus = status === "all" || normalizeWorkspaceOrderStatus(order.status) === status;
     return matchesSearch && matchesStatus;
   });
 
@@ -488,7 +528,7 @@ export function renderSellerOrdersPage() {
       ${renderWorkspaceToolbar({
         route: "/seller-orders",
         placeholder: "Search order ID or customer...",
-        query: search,
+        query,
         selectName: "status",
         selectValue: status,
         selectOptions: [
@@ -498,36 +538,50 @@ export function renderSellerOrdersPage() {
           ["delivered", "Delivered"],
         ],
       })}
+      ${renderWorkspaceErrorPanel("Seller orders could not be fully loaded", ordersError)}
       <section class="workspace-list">
-        ${orders
-          .map(
-            (order) => `
-              <article class="workspace-order-card">
-                <div class="workspace-order-card__head">
-                  <div>
-                    <strong>#${escapeHtml(order.id)}</strong>
-                    <p>${escapeHtml(formatDate(order.date))}</p>
-                  </div>
-                  <span class="status-pill ${getStatusPillClass(order.status)}">${escapeHtml(order.status)}</span>
-                </div>
-                <div class="workspace-order-card__body">
-                  <div>
-                    <h2>${escapeHtml(order.productName)}</h2>
-                    <p>${escapeHtml(order.customer)}</p>
-                    <p>${escapeHtml(order.paymentMethod || "Payment details available on the order page.")}</p>
-                  </div>
-                  <div>
-                    <strong>Qty ${order.quantity}</strong>
-                    <p>Total ${money(order.total)}</p>
-                  </div>
-                </div>
-                <div class="workspace-actions">
-                  <a href="/order-details/${encodeURIComponent(order.id)}" class="button button--ghost">View details</a>
-                </div>
+        ${
+          orders.length
+            ? orders
+                .map(
+                  (order) => `
+                    <article class="workspace-order-card">
+                      <div class="workspace-order-card__head">
+                        <div>
+                          <strong>#${escapeHtml(order.id)}</strong>
+                          <p>${escapeHtml(formatDate(order.date))}</p>
+                        </div>
+                        <span class="status-pill ${getStatusPillClass(order.status)}">${escapeHtml(order.status)}</span>
+                      </div>
+                      <div class="workspace-order-card__body">
+                        <div>
+                          <h2>${escapeHtml(order.productName)}</h2>
+                          <p>${escapeHtml(order.customer)}</p>
+                          <p>${escapeHtml(order.paymentMethod || "Payment details available on the order page.")}</p>
+                        </div>
+                        <div>
+                          <strong>Qty ${order.quantity}</strong>
+                          <p>Total ${money(order.total)}</p>
+                        </div>
+                      </div>
+                      <div class="workspace-actions">
+                        <a href="/order-details/${encodeURIComponent(order.id)}" class="button button--ghost">View details</a>
+                      </div>
+                    </article>
+                  `,
+                )
+                .join("")
+            : `
+              <article class="workspace-panel workspace-empty">
+                <h2>No seller orders yet</h2>
+                <p>${escapeHtml(
+                  sellerEmail
+                    ? `No backend orders have been matched to products owned by ${sellerEmail} yet. If you expected orders here, sign in with the seller account that created the listings or add products with this account first.`
+                    : "Incoming orders for your products will appear here once the product ownership and checkout sync match your seller account.",
+                )}</p>
               </article>
-            `,
-          )
-          .join("")}
+            `
+        }
       </section>
     `,
   });
@@ -688,7 +742,7 @@ export function renderOrderDetailsPage(orderId) {
           ${renderDetailItem("Shipping", money(shippingFee))}
           ${renderDetailItem("Total", money(total))}
         </div>
-        <div class="button-row">
+        <div class="button-row workspace-order-details__back">
           <a href="${backHref}" class="button button--primary">${backLabel}</a>
         </div>
       </section>
@@ -1652,9 +1706,6 @@ function getWorkspaceLinks(scope) {
       { key: "dashboard", href: "/seller-dashboard", label: "Dashboard", icon: "grid" },
       { key: "products", href: "/seller-products", label: "Manage goods", icon: "package" },
       { key: "orders", href: "/seller-orders", label: "Orders", icon: "bag" },
-      { key: "notifications", href: "/seller-notifications", label: "Notifications", icon: "mail" },
-      { key: "settings", href: "/seller-settings", label: "Settings", icon: "shield" },
-      { key: "profile", href: "/seller-profile", label: "Profile", icon: "user" },
     ];
   }
 
@@ -1764,6 +1815,22 @@ function getStatusPillClass(status) {
   }
 
   return "status-pill--shipped";
+}
+
+function normalizeWorkspaceOrderStatus(status) {
+  const normalized = String(status || "").trim().toLowerCase();
+
+  if (normalized.includes("deliver")) {
+    return "delivered";
+  }
+  if (normalized.includes("ship")) {
+    return "shipped";
+  }
+  if (normalized.includes("process") || normalized.includes("pend")) {
+    return "pending";
+  }
+
+  return normalized;
 }
 
 function resolveSellerInventoryStatus(stock, requestedStatus) {

@@ -5,7 +5,7 @@ import {
   products,
   trustedBrands,
 } from "../data.js";
-import { getBestsellerProducts, getFeaturedProducts, getNewProducts } from "../catalog.js";
+import { getFeaturedProducts, getNewProducts } from "../catalog.js";
 import { icon } from "../icons.js";
 import { escapeHtml, money } from "../utils.js";
 import {
@@ -17,9 +17,14 @@ import {
 
 export function renderHomePage() {
   const featuredProducts = getFeaturedProducts(4);
-  const bestsellerProducts = getBestsellerProducts(4);
   const newProducts = getNewProducts(4);
   const flashProducts = products.filter((product) => product.originalPrice).slice(0, 3);
+  const brandMarqueeItems = [...trustedBrands, ...trustedBrands]
+    .map(
+      (brand, index) =>
+        `<span class="brand-strip__item"${index >= trustedBrands.length ? ' aria-hidden="true"' : ""}>${escapeHtml(brand)}</span>`,
+    )
+    .join("");
 
   return `
     <section class="container section section--tight reveal">
@@ -62,19 +67,22 @@ export function renderHomePage() {
             </div>
           </div>
         </div>
-        <div class="flash-grid">
+        <div class="today-only-grid">
           ${flashProducts
             .map(
               (product) => `
-                <a href="/product/${product.id}" class="flash-card">
-                  <img src="${product.images[0]}" alt="${escapeHtml(product.name)}" />
-                  <div>
+                <a href="/product/${product.id}" class="today-only-card">
+                  <div class="today-only-card__media">
+                    <img src="${product.images[0]}" alt="${escapeHtml(product.name)}" />
+                  </div>
+                  <div class="today-only-card__body">
                     <p class="eyebrow">${escapeHtml(product.brand)}</p>
                     <h3>${escapeHtml(product.name)}</h3>
                     <div class="price-row">
                       <strong>${money(product.price)}</strong>
                       <span>${money(product.originalPrice)}</span>
                     </div>
+                    <span class="pill pill--danger">Save ${Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100)}%</span>
                   </div>
                 </a>
               `,
@@ -155,11 +163,6 @@ export function renderHomePage() {
     </section>
 
     <section class="container section reveal">
-      ${renderSectionHeader("Trending now", "Bestsellers", "/products?sort=popularity", "See all")}
-      ${renderProductGrid(bestsellerProducts)}
-    </section>
-
-    <section class="container section reveal">
       ${renderSectionHeader("Fresh drops", "New arrivals", "/products?sort=newest", "See all")}
       ${renderProductGrid(newProducts)}
     </section>
@@ -170,8 +173,10 @@ export function renderHomePage() {
 
     <section class="container section reveal">
       <p class="brands-label">${escapeHtml(homeContent.trustedBrandsLabel)}</p>
-      <div class="brand-strip">
-        ${trustedBrands.map((brand) => `<span>${escapeHtml(brand)}</span>`).join("")}
+      <div class="brand-marquee">
+        <div class="brand-strip">
+          ${brandMarqueeItems}
+        </div>
       </div>
     </section>
 

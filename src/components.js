@@ -25,8 +25,6 @@ export function renderShell(routeName, content) {
 }
 
 export function renderHeader(routeName) {
-  const searchParams = new URLSearchParams(window.location.search);
-  const currentSearch = searchParams.get("search") || "";
   const cartCount = getCartCount();
   const wishlistCount = state.wishlist.length;
   const profileActive = routeName === "profile";
@@ -41,14 +39,16 @@ export function renderHeader(routeName) {
           <span class="brand-word">Swift<span>Buy</span></span>
         </a>
         <nav class="desktop-nav" aria-label="Primary">
-          ${renderNavLink("/", "Home", routeName === "home")}
+          ${renderNavLink("/", "Home", "home", routeName === "home")}
           ${renderNavLink(
             "/products",
             "Products",
+            "package",
             routeName === "products" || routeName === "product",
           )}
           <details class="category-menu">
             <summary>
+              ${icon("grid", "icon tiny-icon")}
               <span>Categories</span>
               ${icon("chevronDown", "icon tiny-icon")}
             </summary>
@@ -61,27 +61,10 @@ export function renderHeader(routeName) {
                 .join("")}
             </div>
           </details>
-          ${renderNavLink("/about", "About", routeName === "about")}
-          ${renderNavLink("/contact", "Contact", routeName === "contact")}
-          
+          ${renderNavLink("/about", "About", "sparkles", routeName === "about")}
+          ${renderNavLink("/contact", "Contact", "mail", routeName === "contact")}
         </nav>
-        <form class="header-search desktop-only" data-form="header-search">
-          <label class="header-search__field">
-            ${icon("search", "icon search-icon")}
-            <input
-              type="search"
-              name="search"
-              value="${escapeHtml(currentSearch)}"
-              placeholder="Search..."
-              aria-label="Search products"
-            />
-          </label>
-          <button type="submit" class="header-search__submit">Search</button>
-        </form>
         <div class="header-actions">
-          <button type="button" class="icon-button mobile-only" data-action="toggle-mobile-search" aria-label="Toggle search">
-            ${icon(ui.mobileSearchOpen ? "x" : "search")}
-          </button>
           <button
             type="button"
             class="icon-button ${state.theme === "dark" ? "is-active" : ""}"
@@ -93,44 +76,34 @@ export function renderHeader(routeName) {
           ${
             state.user
               ? `
-                <a href="${notificationsHref}" class="icon-button desktop-only ${notificationsActive ? "is-active" : ""}" aria-label="Notifications">
-                  ${icon("bell")}
+                <a
+                  href="${notificationsHref}"
+                  class="header-action-chip desktop-only ${notificationsActive ? "is-active" : ""}"
+                  aria-label="Notifications"
+                  title="Notifications"
+                >
+                  <span class="header-action-chip__icon">${icon("bell", "icon tiny-icon")}</span>
                 </a>
               `
               : ""
           }
-          <a href="/wishlist" class="icon-button desktop-only ${routeName === "wishlist" ? "is-active" : ""}" aria-label="Wishlist">
-            ${icon("heart")}
+          <a href="/wishlist" class="header-action-chip desktop-only ${routeName === "wishlist" ? "is-active" : ""}" aria-label="Wishlist" title="Wishlist">
+            <span class="header-action-chip__icon">${icon("heart", "icon tiny-icon")}</span>
             ${wishlistCount > 0 ? `<span class="badge badge--danger">${wishlistCount > 99 ? "99+" : wishlistCount}</span>` : ""}
           </a>
-          <a href="/cart" class="icon-button desktop-only ${routeName === "cart" ? "is-active" : ""}" aria-label="Cart">
-            ${icon("bag")}
+          <a href="/cart" class="header-action-chip desktop-only ${routeName === "cart" ? "is-active" : ""}" aria-label="Cart" title="Cart">
+            <span class="header-action-chip__icon">${icon("bag", "icon tiny-icon")}</span>
             ${cartCount > 0 ? `<span class="badge badge--primary">${cartCount > 99 ? "99+" : cartCount}</span>` : ""}
           </a>
           <a
             href="/profile"
-            class="header-profile-button ${profileActive ? "is-active" : ""}"
+            class="header-action-chip header-action-chip--profile ${profileActive ? "is-active" : ""}"
             aria-label="Profile"
             title="Profile"
           >
-            ${icon("user")}
+            <span class="header-action-chip__icon">${icon("user", "icon tiny-icon")}</span>
           </a>
         </div>
-      </div>
-      <div class="container mobile-search ${ui.mobileSearchOpen ? "is-open" : ""}">
-        <form class="header-search" data-form="header-search">
-          <label class="header-search__field">
-            ${icon("search", "icon search-icon")}
-            <input
-              type="search"
-              name="search"
-              value="${escapeHtml(currentSearch)}"
-              placeholder="Search..."
-              aria-label="Search products"
-            />
-          </label>
-          <button type="submit" class="header-search__submit">Search</button>
-        </form>
       </div>
     </header>
   `;
@@ -251,8 +224,13 @@ export function renderBottomNavLink(
   `;
 }
 
-export function renderNavLink(href, label, active) {
-  return `<a href="${href}" class="nav-link ${active ? "is-active" : ""}">${label}</a>`;
+export function renderNavLink(href, label, iconName, active) {
+  return `
+    <a href="${href}" class="nav-link ${active ? "is-active" : ""}">
+      ${icon(iconName, "icon tiny-icon")}
+      <span>${label}</span>
+    </a>
+  `;
 }
 
 function getNotificationsHref() {
@@ -282,7 +260,11 @@ export function renderHeroCarousel() {
                 <p>${escapeHtml(slide.copy)}</p>
                 <div class="hero-actions">
                   <a href="${slide.ctaPath}" class="button button--light">${escapeHtml(slide.cta)}</a>
-                  <a href="${slide.secondaryPath}" class="button button--ghost-light">${escapeHtml(slide.secondaryCta)}</a>
+                  ${
+                    slide.secondaryCta && slide.secondaryPath
+                      ? `<a href="${slide.secondaryPath}" class="button button--ghost-light">${escapeHtml(slide.secondaryCta)}</a>`
+                      : ""
+                  }
                 </div>
               </div>
             </article>

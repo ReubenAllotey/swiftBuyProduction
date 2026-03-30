@@ -70,6 +70,19 @@ function trimString(value) {
   return String(value || "").trim();
 }
 
+/** Supabase/Postgres often uses VARCHAR(500) for product image URLs; data URLs exceed that. */
+function sanitizeVarchar500Url(value) {
+  const s = trimString(value);
+  if (!s) {
+    return null;
+  }
+  if (s.startsWith("data:")) {
+    return null;
+  }
+  const max = 500;
+  return s.length <= max ? s : s.slice(0, max);
+}
+
 function toPositiveInteger(value) {
   const numeric = Number(value);
   if (!Number.isFinite(numeric)) {
@@ -112,6 +125,134 @@ function toForeignKeyValue(value) {
 function toPostgrestEquals(value) {
   const normalized = toRecordReference(value);
   return normalized ? `eq.${normalized}` : null;
+}
+
+function toPostgrestIn(values = []) {
+  const normalizedValues = (Array.isArray(values) ? values : [])
+    .map((entry) => toRecordReference(entry))
+    .filter(Boolean);
+
+  if (!normalizedValues.length) {
+    return null;
+  }
+
+  const formatted = normalizedValues.map((entry) => {
+    if (/^\d+$/.test(entry)) {
+      return entry;
+    }
+    return `"${entry.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+  });
+
+  return `in.(${formatted.join(",")})`;
+}
+
+function chunkArray(values = [], chunkSize = 100) {
+  const safeChunkSize = Math.max(1, Math.floor(Number(chunkSize) || 1));
+  const items = Array.isArray(values) ? values : [];
+  const chunks = [];
+
+  for (let index = 0; index < items.length; index += safeChunkSize) {
+    chunks.push(items.slice(index, index + safeChunkSize));
+  }
+
+  return chunks;
+}
+
+async function listOrderItemsByProductFilter(productInFilter, limit = 1500) {
+  const resources = ["/order-items", "/order_items"];
+
+  for (const resource of resources) {
+    try {
+      return await listRecords(resource, {
+        select: "order_id,product_id,quantity,price,subtotal",
+        product_id: productInFilter,
+        limit,
+      });
+    } catch (error) {
+      if (error?.status === 404 || isMissingTableError(error, "order-items") || isMissingTableError(error, "order_items")) {
+        continue;
+      }
+      if (isMissingColumnError(error, "product_id")) {
+        return [];
+      }
+      throw error;
+    }
+  }
+
+  return [];
+}
+
+function sortOrdersByCreatedAt(orders = []) {
+  return [...(Array.isArray(orders) ? orders : [])].sort((left, right) => {
+    const leftTime = Date.parse(String(left?.created_at || "")) || 0;
+    const rightTime = Date.parse(String(right?.created_at || "")) || 0;
+    return rightTime - leftTime;
+  });
+}
+
+function applySellerOrderSummaries(orders = [], orderItems = [], sellerProductsById = new Map()) {
+  if (!Array.isArray(orders) || !orders.length) {
+    return [];
+  }
+
+  const summaryByOrderId = new Map();
+
+  (Array.isArray(orderItems) ? orderItems : []).forEach((row) => {
+    const orderId = toRecordReference(row?.order_id);
+    if (!orderId) {
+      return;
+    }
+
+    const productId = toRecordReference(row?.product_id);
+    const quantity = Math.max(1, Math.floor(Number(row?.quantity) || 1));
+    const subtotal = Number(row?.subtotal);
+    const rawPrice = Number(row?.price);
+    const unitPrice =
+      Number.isFinite(rawPrice) && rawPrice > 0
+        ? rawPrice
+        : Number.isFinite(subtotal)
+          ? subtotal / quantity
+          : 0;
+    const product = productId ? sellerProductsById.get(String(productId)) : null;
+    const name = trimString(product?.name) || "Marketplace item";
+    const item = {
+      product_id: productId,
+      name,
+      quantity,
+      price: unitPrice,
+      subtotal: Number.isFinite(subtotal) ? subtotal : unitPrice * quantity,
+      sku: trimString(product?.sku || row?.sku || productId || ""),
+    };
+
+    const summary = summaryByOrderId.get(orderId) || {
+      items: [],
+      itemsCount: 0,
+      productNames: new Set(),
+    };
+    summary.items.push(item);
+    summary.itemsCount += quantity;
+    if (name) {
+      summary.productNames.add(name);
+    }
+    summaryByOrderId.set(orderId, summary);
+  });
+
+  return orders.map((order) => {
+    const orderId = toRecordReference(order?.id);
+    const summary = orderId ? summaryByOrderId.get(orderId) : null;
+    if (!summary) {
+      return order;
+    }
+
+    const productNames = [...summary.productNames];
+    return {
+      ...order,
+      items_count: Number(order?.items_count || 0) || summary.itemsCount,
+      product_name: trimString(order?.product_name) || productNames[0] || null,
+      product_names: productNames,
+      items: summary.items,
+    };
+  });
 }
 
 function normalizeInventoryStatus(value, stock) {
@@ -275,6 +416,18 @@ async function request(path, options = {}) {
     headers["Content-Type"] = "application/json";
   }
 
+  const pathForMatch = String(path || "").split("?")[0].replace(/\/+$/, "") || "/";
+  if (
+    import.meta.env.DEV &&
+    method === "POST" &&
+    (pathForMatch === "/products" || pathForMatch.endsWith("/products"))
+  ) {
+    console.info("[POST api/products]", {
+      url: toRequestUrl(path),
+      body,
+    });
+  }
+
   const response = await fetch(toRequestUrl(path), {
     method,
     headers,
@@ -357,6 +510,48 @@ async function deleteRecord(resource, recordId) {
   });
 }
 
+/** Upload a device-captured image (data URL) to the backend; returns a short https URL for `image_url` / `hover_image`. */
+export async function uploadProductImageFromDataUrl(dataUrl) {
+  const trimmed = String(dataUrl || "").trim();
+  if (!trimmed.startsWith("data:")) {
+    return null;
+  }
+
+  const blob = await fetch(trimmed).then((r) => r.blob());
+  const formData = new FormData();
+  const ext = (blob.type && blob.type.split("/")[1]) || "jpeg";
+  formData.append("file", blob, `upload.${ext}`);
+
+  const token = readAuthTokenFromStorage();
+  const response = await fetch(toRequestUrl("/uploads/product-image"), {
+    method: "POST",
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: formData,
+  });
+
+  const text = await response.text();
+  let payload = null;
+  if (text) {
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      payload = text;
+    }
+  }
+
+  if (!response.ok) {
+    throw new ApiError(extractErrorMessage(payload, response.status), response.status, payload);
+  }
+
+  const url =
+    payload && typeof payload === "object" && payload.url ? String(payload.url).trim() : "";
+  if (!url) {
+    throw new ApiError("Upload did not return a URL.", response.status, payload);
+  }
+
+  return url;
+}
+
 function requireObjectPayload(payload, label = "Payload") {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
     throw new Error(`${label} must be a valid object.`);
@@ -392,6 +587,14 @@ export async function createProduct(payload = {}) {
     return await createRecord("/products", payload);
   } catch (error) {
     if (
+      isMissingColumnError(error, "hover_image") &&
+      Object.prototype.hasOwnProperty.call(payload, "hover_image")
+    ) {
+      const fallbackPayload = { ...payload };
+      delete fallbackPayload.hover_image;
+      return createRecord("/products", fallbackPayload);
+    }
+    if (
       isMissingColumnError(error, "secondary_image_url") &&
       Object.prototype.hasOwnProperty.call(payload, "secondary_image_url")
     ) {
@@ -414,6 +617,17 @@ export async function updateProduct(productId, payload = {}, options = {}) {
 
     return await patchRecord("/products", normalizedId, payload);
   } catch (error) {
+    if (
+      isMissingColumnError(error, "hover_image") &&
+      Object.prototype.hasOwnProperty.call(payload, "hover_image")
+    ) {
+      const fallbackPayload = { ...payload };
+      delete fallbackPayload.hover_image;
+      if (Boolean(options?.replace)) {
+        return putRecord("/products", normalizedId, fallbackPayload);
+      }
+      return patchRecord("/products", normalizedId, fallbackPayload);
+    }
     if (
       isMissingColumnError(error, "secondary_image_url") &&
       Object.prototype.hasOwnProperty.call(payload, "secondary_image_url")
@@ -877,12 +1091,12 @@ function buildProductPayload(product, options = {}) {
     brand: trimString(product?.brand) || null,
     stock,
     inventory_status: normalizeInventoryStatus(product?.inventoryStatus, stock),
-    image_url: trimString(product?.imageUrl) || null,
-    secondary_image_url: trimString(product?.secondaryImageUrl) || null,
+    image_url: sanitizeVarchar500Url(product?.imageUrl),
+    hover_image: sanitizeVarchar500Url(product?.secondaryImageUrl),
     is_active: true,
   };
 
-  const ownerUserId = toForeignKeyValue(options.userId || options.sellerId);
+  const ownerUserId = toForeignKeyValue(options.userId);
   if (ownerUserId !== null) {
     payload.user_id = ownerUserId;
   }
@@ -927,7 +1141,7 @@ export async function createSellerProductRecord(payload = {}) {
 
   const productRecord = await createProduct(
     buildProductPayload(payload.product, {
-      userId: userRecord?.id,
+      userId: payload.user?.id ?? userRecord?.id,
       categoryId: categoryRecord.id,
     }),
   );
@@ -959,7 +1173,7 @@ export async function updateSellerProductRecord(productId, payload = {}) {
   const productRecord = await updateProduct(
     productId,
     buildProductPayload(payload.product, {
-      userId: userRecord?.id || sellerRecord?.user_id || sellerRecord?.id,
+      userId: userRecord?.id || sellerRecord?.user_id,
       categoryId: categoryRecord.id,
     }),
   );
@@ -974,6 +1188,49 @@ export async function updateSellerProductRecord(productId, payload = {}) {
 
 export async function deleteSellerProductRecord(productId) {
   return deleteProduct(productId);
+}
+
+async function enrichOrdersWithBuyerProfiles(orders) {
+  if (!Array.isArray(orders) || !orders.length) {
+    return orders;
+  }
+
+  const buyerIds = new Set();
+  for (const order of orders) {
+    const bid = order?.user_id ?? order?.buyer_id;
+    if (bid !== undefined && bid !== null && String(bid).trim() !== "") {
+      buyerIds.add(String(bid));
+    }
+  }
+  if (!buyerIds.size) {
+    return orders;
+  }
+
+  let userRows = [];
+  try {
+    const inFilter = toPostgrestIn([...buyerIds]);
+    if (inFilter) {
+      userRows = await listRecords("/users", {
+        select: "id,name,email",
+        id: inFilter,
+        limit: 200,
+      });
+    }
+  } catch (error) {
+    console.warn("Buyer profile lookup for orders failed.", error);
+  }
+
+  const byId = new Map(userRows.map((row) => [String(row.id), row]));
+
+  return orders.map((order) => {
+    const bid = order?.user_id ?? order?.buyer_id;
+    const u = bid != null ? byId.get(String(bid)) : null;
+    return {
+      ...order,
+      buyer_name: u?.name || order.buyer_name || null,
+      buyer_email: u?.email || order.buyer_email || null,
+    };
+  });
 }
 
 export async function createCheckoutOrderRecord(payload = {}) {
@@ -1006,11 +1263,44 @@ export async function createCheckoutOrderRecord(payload = {}) {
     checkoutSeller.username ||
     defaultUsernameFromEmail(sellerEmail);
 
-  const sellerUserRecord = await ensureUserRecord({
+  let sellerUserRecord = await ensureUserRecord({
     name: sellerName,
     email: sellerEmail,
     username: sellerUsername,
   });
+
+  const firstProductId = toForeignKeyValue(firstItemProduct?.id);
+  if (firstProductId) {
+    try {
+      const productRow = await getProductById(String(firstProductId), { select: "*" });
+      let ownerUserId = productRow?.user_id ?? null;
+      if (!ownerUserId && productRow?.seller_id) {
+        try {
+          const sellerRow = await readRecord("/sellers", String(productRow.seller_id), { select: "user_id" });
+          ownerUserId = sellerRow?.user_id ?? null;
+        } catch {
+          /* ignore */
+        }
+      }
+      if (ownerUserId) {
+        try {
+          const ownerRow = await readRecord("/users", String(ownerUserId), { select: "*" });
+          if (ownerRow) {
+            sellerUserRecord = ownerRow;
+          }
+        } catch {
+          sellerUserRecord = await ensureUserRecord({
+            id: ownerUserId,
+            name: sellerName,
+            email: sellerEmail,
+            username: sellerUsername,
+          });
+        }
+      }
+    } catch (error) {
+      console.warn("Could not resolve seller from product; using checkout seller hint.", error);
+    }
+  }
 
   const sellerRecord = await ensureSellerRecord({
     user: sellerUserRecord,
@@ -1020,6 +1310,7 @@ export async function createCheckoutOrderRecord(payload = {}) {
   });
 
   const buyerId = toForeignKeyValue(buyerRecord?.id);
+  const sellerId = toForeignKeyValue(sellerRecord?.id);
 
   const orderPayload = {
     order_number: buildOrderNumber(order.id),
@@ -1030,9 +1321,36 @@ export async function createCheckoutOrderRecord(payload = {}) {
     status: normalizeOrderStatus(order.status),
     shipping_address: trimString(order.shippingAddress || order.shipping_address) || null,
     notes: trimString(order.paymentMethod) || null,
+    ...(buyerId !== null ? { user_id: buyerId } : {}),
+    ...(sellerId !== null ? { seller_id: sellerId } : {}),
   };
 
-  const orderRecord = await createOrder(orderPayload);
+  let orderRecord = null;
+  let nextOrderPayload = { ...orderPayload };
+
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      orderRecord = await createOrder(nextOrderPayload);
+      break;
+    } catch (error) {
+      if (isMissingColumnError(error, "user_id") && Object.prototype.hasOwnProperty.call(nextOrderPayload, "user_id")) {
+        delete nextOrderPayload.user_id;
+        continue;
+      }
+
+      if (isMissingColumnError(error, "seller_id") && Object.prototype.hasOwnProperty.call(nextOrderPayload, "seller_id")) {
+        delete nextOrderPayload.seller_id;
+        continue;
+      }
+
+      throw error;
+    }
+  }
+
+  if (!orderRecord) {
+    throw new Error("Could not create checkout order record.");
+  }
+
   const orderId = toForeignKeyValue(orderRecord?.id);
 
   if (orderId) {
@@ -1139,33 +1457,44 @@ export async function authLogoutRequest() {
 export async function fetchOrdersByBuyerUser(user = {}) {
   const userRecord = await ensureFrontendUserRecord(user);
   const userId = toForeignKeyValue(userRecord?.id);
-  let orders = [];
 
-  if (userId) {
-    const buyerFilter = toPostgrestEquals(userId);
+  if (!userId) {
+    return { user: userRecord, orders: [] };
+  }
+
+  try {
+    const orders = await listRecords("/orders/mine", {
+      select: "*",
+      order: "created_at.desc",
+      limit: 50,
+    });
+    return { user: userRecord, orders };
+  } catch (error) {
+    if (Number(error?.status || 0) !== 404) {
+      throw error;
+    }
+  }
+
+  const buyerFilter = toPostgrestEquals(userId);
+  const filterColumns = ["user_id", "buyer_id"];
+
+  for (const column of filterColumns) {
     try {
-      orders = await listRecords("/orders", {
+      const orders = await listRecords("/orders", {
         select: "*",
-        buyer_id: buyerFilter,
+        [column]: buyerFilter,
         order: "created_at.desc",
         limit: 50,
       });
+      return { user: userRecord, orders };
     } catch (error) {
-      if (!isMissingColumnError(error, "buyer_id")) {
+      if (!isMissingColumnError(error, column)) {
         throw error;
       }
     }
   }
 
-  if (!orders.length) {
-    orders = await listRecords("/orders", {
-      select: "*",
-      order: "created_at.desc",
-      limit: 50,
-    });
-  }
-
-  return { user: userRecord, orders };
+  return { user: userRecord, orders: [] };
 }
 
 export async function fetchOrdersBySellerUser(user = {}, sellerProfile = {}) {
@@ -1179,35 +1508,134 @@ export async function fetchOrdersBySellerUser(user = {}, sellerProfile = {}) {
     sellerProfile,
   });
   const sellerId = toForeignKeyValue(sellerRecord?.id || userRecord?.id);
+  const sellerUserId = toForeignKeyValue(userRecord?.id);
   let orders = [];
-  let sellerFilterSupported = true;
+  const directOrderById = new Map();
 
-  if (sellerId) {
-    const sellerFilter = toPostgrestEquals(sellerId);
-    try {
-      orders = await listRecords("/orders", {
-        select: "*",
-        seller_id: sellerFilter,
-        order: "created_at.desc",
-        limit: 50,
-      });
-    } catch (error) {
-      if (!isMissingColumnError(error, "seller_id")) {
-        throw error;
+  try {
+    const sellerOrders = await listRecords("/orders/seller", {
+      select: "*",
+      order: "created_at.desc",
+      limit: 100,
+    });
+    sellerOrders.forEach((order) => {
+      const orderKey = String(order?.id || order?.order_number || "").trim();
+      if (orderKey) {
+        directOrderById.set(orderKey, order);
       }
-      sellerFilterSupported = false;
+    });
+  } catch (error) {
+    const status = Number(error?.status || 0);
+    if (status === 401 || status === 403) {
+      throw error;
     }
   }
 
-  if (!sellerId || !sellerFilterSupported) {
-    orders = await listRecords("/orders", {
-      select: "*",
-      order: "created_at.desc",
-      limit: 50,
+  const sellerProductIds = new Set();
+  const sellerProductsById = new Map();
+  const productQueryCandidates = [
+    sellerUserId ? { column: "user_id", value: sellerUserId } : null,
+    sellerId && String(sellerId) !== String(sellerUserId) ? { column: "user_id", value: sellerId } : null,
+  ].filter(Boolean);
+
+  for (const candidate of productQueryCandidates) {
+    const candidateFilter = toPostgrestEquals(candidate.value);
+    if (!candidateFilter) {
+      continue;
+    }
+
+    try {
+      const productRows = await listRecords("/products", {
+        select: "id,name",
+        [candidate.column]: candidateFilter,
+        limit: 500,
+      });
+      productRows.forEach((row) => {
+        const productId = toForeignKeyValue(row?.id);
+        if (productId !== null) {
+          const productKey = String(productId);
+          sellerProductIds.add(productKey);
+          sellerProductsById.set(productKey, row);
+        }
+      });
+    } catch (error) {
+      if (!isMissingColumnError(error, candidate.column)) {
+        throw error;
+      }
+    }
+  }
+
+  const sellerOrderItems = [];
+  const orderIds = new Set();
+  for (const productIdChunk of chunkArray([...sellerProductIds], 80)) {
+    const productInFilter = toPostgrestIn(productIdChunk);
+    if (!productInFilter) {
+      continue;
+    }
+
+    const orderItems = await listOrderItemsByProductFilter(productInFilter, 1500);
+    sellerOrderItems.push(...orderItems);
+
+    orderItems.forEach((row) => {
+      const orderId = toForeignKeyValue(row?.order_id);
+      if (orderId !== null) {
+        orderIds.add(String(orderId));
+      }
     });
   }
 
-  return { user: userRecord, seller: sellerRecord, orders };
+  orderIds.forEach((orderId) => {
+    directOrderById.set(String(orderId), directOrderById.get(String(orderId)) || null);
+  });
+
+  if (orderIds.size) {
+    for (const orderIdChunk of chunkArray([...orderIds], 80)) {
+      const orderInFilter = toPostgrestIn(orderIdChunk);
+      if (!orderInFilter) {
+        continue;
+      }
+
+      const orderRows = await listRecords("/orders", {
+        select: "*",
+        id: orderInFilter,
+        order: "created_at.desc",
+        limit: 200,
+      });
+      orderRows.forEach((entry) => {
+        const key = String(entry?.id || entry?.order_number || "");
+        if (key) {
+          directOrderById.set(key, entry);
+        }
+      });
+    }
+  }
+
+  orders = [...directOrderById.values()].filter(Boolean);
+  const summarizedOrders = applySellerOrderSummaries(
+    sortOrdersByCreatedAt(orders),
+    sellerOrderItems,
+    sellerProductsById,
+  );
+
+  const orderById = new Map();
+  summarizedOrders.forEach((entry) => {
+    const key = String(entry?.id || entry?.order_number || "");
+    if (key) {
+      orderById.set(key, entry);
+    }
+  });
+
+  orders = [...orderById.values()].sort((left, right) => {
+    const leftTime = Date.parse(String(left?.created_at || "")) || 0;
+    const rightTime = Date.parse(String(right?.created_at || "")) || 0;
+    return rightTime - leftTime;
+  });
+
+  return {
+    user: userRecord,
+    seller: sellerRecord,
+    orders: await enrichOrdersWithBuyerProfiles(orders),
+  };
 }
 
 export async function fetchProductsBySellerUser(user = {}, sellerProfile = {}) {
@@ -1288,6 +1716,28 @@ export async function createUserNotificationRecord(payload = {}) {
     related_id: toPositiveInteger(payload.relatedId) || null,
     is_read: Boolean(payload.isRead),
   });
+}
+
+export async function createContactMessageRecord(payload = {}) {
+  const name = trimString(payload.name);
+  const email = trimString(payload.email).toLowerCase();
+  const subject = trimString(payload.subject);
+  const message = trimString(payload.message);
+
+  if (!name || !email || !subject || !message) {
+    throw new Error("Name, email, subject, and message are required.");
+  }
+
+  const messageRecord = await createRecord("/contact-messages", {
+    name,
+    email,
+    subject,
+    message,
+  });
+
+  return {
+    message: messageRecord,
+  };
 }
 
 export async function markNotificationReadRecord(notificationId) {

@@ -154,25 +154,14 @@ function renderCheckoutPaymentStep() {
           ${renderPaymentMethodOption("mobileMoney", "Mobile Money", icon("phone", "icon tiny-icon"), ["MoMo", "Cash"], paymentMethod)}
         </div>
         <div class="payment-gateway-card form-field--wide">
-          <span class="payment-gateway-card__chip">${escapeHtml(getPaymentGatewayLabel(paymentMethod))}</span>
-          <p>
-            Card payments use Stripe Checkout and Mobile Money uses Paystack hosted checkout.
-          </p>
+          <span class="payment-gateway-card__chip">${paymentMethod === "card" ? "Secure card checkout" : "Secure mobile checkout"}</span>
+          <p>${paymentMethod === "card" ? "Card details are completed in a secure hosted window after you click Pay." : "Confirm provider details below, then approve payment from your mobile wallet."}</p>
         </div>
         ${
           paymentMethod === "card"
-            ? `
-              <div class="payment-gateway-card form-field--wide">
-                <span class="payment-gateway-card__chip">Stripe hosted checkout</span>
-                <p>Click <strong>Review order</strong>, then <strong>Pay</strong> to continue to Stripe and enter your card details securely.</p>
-              </div>
-            `
+            ? ""
             : paymentMethod === "mobileMoney"
               ? `
-                <div class="payment-gateway-card form-field--wide">
-                  <span class="payment-gateway-card__chip">Paystack hosted checkout</span>
-                  <p>Click <strong>Review order</strong>, then <strong>Pay</strong> to continue to Paystack and approve your Mobile Money payment.</p>
-                </div>
                 <label class="form-field">
                   <span>Country *</span>
                   <select name="mobileMoneyCountry" data-checkout-field="mobileMoney.country" required>
@@ -266,7 +255,6 @@ function renderCheckoutReviewStep() {
         <section>
           <h3>Payment</h3>
           <p>${escapeHtml(getCheckoutPaymentSummary(normalizedCheckout))}</p>
-          <p>${escapeHtml(getPaymentGatewayLabel(normalizedCheckout.paymentMethod))}</p>
         </section>
       </div>
       ${
